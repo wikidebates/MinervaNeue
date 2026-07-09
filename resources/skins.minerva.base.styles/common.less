@@ -36,4 +36,1316 @@
 	// https://bugs.chromium.org/p/chromium/issues/detail?id=20574
 	position: relative;
 	z-index: @z-index-base;
+	margin: 0;
+	padding: 0 16px;
+}
+
+
+/* AJOUTS POUR WIKIDÉBATS */
+
+/*\
+* * INTERFACE
+\*/
+
+/* Pour utiliser la police d'écriture Nunito Sans */
+body, .pre-content h1, .content h1, .content h2 {
+	font-family: 'Nunito Sans', sans-serif !important;
+}
+
+/* .mw-parser-output h2.section-heading:nth-child(2) {
+	margin-top: 1.5em !important;
+} */
+#firstHeading {
+	margin-bottom: 0.25em;
+}
+
+/* Mise en forme des titres */
+#content h1, #firstHeading { font-size: 135% !important; font-weight: bold !important; line-height: 1.25; }
+#content h2 { font-size: 120% !important; margin-top: 2em; padding-top: 0; padding-bottom: 0.75em; line-height: var(--wd-line-height); --wd-line-height: 1.25; --wd-icon-top: calc(0.5 * var(--wd-line-height) * 1em); }
+#content h3 { font-size: 107% !important; margin-top: 2em; margin-bottom: 0.5em; padding: 0; line-height: 1.35; }
+#content h4 { font-size: 105% !important; margin-top: 1.75em; margin-bottom: 0.5em; padding-top: 0; padding-bottom: 0; line-height: 1.35; }
+#content h5 { font-size: 105% !important; font-weight: bold !important; margin-top: 1.75em; margin-bottom: 0.5em; padding: 0; line-height: 1.35; }
+#content h6 { font-size: 100% !important; font-weight: bold !important; line-height: 1.35; }
+
+.mw-special-FormEdit .mw-body #firstHeading {
+	font-size: 120% !important;
+	margin-top: -0.5em;
+	padding-bottom: 0.5em !important;
+	border-bottom: 1px solid var(--border-color-muted,#dadde3);
+	margin-bottom: 0.5em;
+}
+.mw-special-FormEdit #content h2 {
+	font-size: 130% !important;
+	border-bottom: 1px solid var(--border-color-muted,#dadde3);
+	margin-bottom: 1em;
+}
+.mw-special-FormEdit #content h3 {
+	font-size: 110% !important;
+	margin-bottom: 1em;
+}
+
+/* Pour masquer le nuage de mots-clés */
+.srf-tagcloud-wordcloud, .srf-tagcloud-sphere {
+	display: none;
+}
+/* Pour masquer la recherche avancée des formulaires de recherche */
+.pf-runquery-formcontent {
+	display: none;
+}
+.page-Spécial_RunQuery_Recherche_par_mots-clés #firstHeading {
+	padding-bottom: 0.25em !important;
+	border-bottom: 1px solid var(--border-color-muted,#dadde3);
+	font-weight: normal !important;
+}
+.ns-0 .tagline, .ns-4 .tagline, .ns-3100 .tagline {
+	font-size: 67% !important;
+	margin: 0.75em 0;
+}
+.ns-2 .tagline {
+	font-size: 67% !important;
+	margin-top: 0.5em;
+}
+.ns-0 .tagline, .ns-0 #firstHeading {
+	display: flex;
+	justify-content: space-between; /* pousse le bouton à droite */
+	align-items: center; /* aligne verticalement */
+	gap: 1rem; /* espace entre texte et bouton, optionnel */
+	flex-wrap: nowrap; /* empêche le retour à la ligne */
+}
+.minerva__tab-container {
+	border-bottom: 1px solid var(--border-color-muted,#dadde3);
+}
+.minerva__tab {
+	padding-top: 0.5em;
+}
+.ns-3100 .minerva__tab-container .minerva__tab {
+	display: none;
+}
+.content p {
+	margin: 0.5em 0 !important;
+	padding-bottom: 0 !important;
+}
+.fr-collapsible {
+	margin: 0.4em 0 2em 0;
+}
+.fr-expanded .fr-collapsible-content {
+	margin: 0.75em 0 1em 0;
+	padding: 0;
+}
+.fr-collapsible-content.contenu-references {
+	margin: 0;
+}
+.fr-collapsible-content p {
+	margin: 0 0 0.5em 0 !important;
+}
+#content h3.fr-collapsible-toggle {
+	margin-bottom: 0;
+}
+.content .mw-parser-output :is(h1,h2,h3,h4,h5,h6).fr-collapsible-toggle {
+	display: block !important;
+}
+.encadre-section-deroulante {
+	padding: 0.25em 0.5em;
+}
+.content ul {
+	margin: 0.5em 0;
+}
+.italique {
+	font-style: italic;
+}
+.italique i {
+	font-style: normal;
+}
+.romain {
+	text-transform: lowercase;
+	font-variant: small-caps;
+}
+.nowrap, .mw-magiclink-isbn {
+	white-space: nowrap;
+}
+sup.reference {
+	font-weight: normal;
+	font-style: normal;
+	white-space: nowrap;
+}
+.reference {
+	padding-left: 0.15em;
+}
+.hidden {
+	position: absolute;
+	left: 0;
+
+	top: -5000px;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+}
+caption.hidden {
+	position: static;
+	text-indent: -5000px;
+}
+sup, sub {
+	line-height: 0.75em;
+}
+dfn {
+	font-style: normal;
+	font-weight: bold;
+}
+i > dfn {
+	font-style: italic;
+}
+a:not([href]) {
+	font-weight: bold;
+}
+.souligne {
+	border-bottom: 1px solid #a2a9b1;
+}
+
+/* Pour masquer les références en bas de page */
+ol.references {
+	display: none;
+}
+
+/*	Empêcher les images de dépasser sur mobile	*/
+.content img,
+.content figure,
+.content .thumb,
+.content .thumb img {
+	max-width: 100%;
+	height: auto;
+}
+
+/* Pour enlever le pied de page "Confidentialité" */
+#footer-places-privacy { display: none ! important; }
+#footer-places-desktop-toggle { display: none ! important; }
+
+
+#footer-places-about {
+	display: inline;
+}
+
+#footer-places-contact {
+	display: inline;
+}
+
+/* Pour le texte de pied de page sur le copyleft */
+#footer-info-copyright {
+	font-size: 95% !important;
+}
+/* Pour les résultats de recherche */
+#mw-searchoptions {
+	display: none;
+}
+.mw-special-Search .mw-search-createlink {
+	display: block;
+	font-size: 95%;
+	margin: 0 0 1em 0 !important;
+}
+.searchresults {
+	margin-top: 0 !important;
+}
+ul.mw-search-results {
+	padding-left: 0 !important;
+}
+
+/* Pour masquer le chapeau des infobulles sémantiques */
+.tippy-header {
+	display: none;
+}
+.tippy-content ol {
+	margin-left: 1em;
+}
+.tippy-content ul {
+	list-style-type: disc;
+}
+
+/**
+ * TABLEAUX
+ */
+
+.wikitable th[scope=row] {
+	text-align: left;
+}
+.alternance,
+.alternance2 {
+	border-collapse: collapse;
+}
+table.alternance > * > tr > th,
+table.alternance2 > * > tr > th {
+	background: #e6e6e6;
+}
+.alternance tr,
+.alternance th[scope="row"] {
+	background: #fcfcfc;
+}
+.alternance tr:nth-child(odd),
+.alternance tr:nth-child(odd) th[scope="row"] {
+	background: #eeeeee;
+}
+.alternance2 tr,
+.alternance2 th[scope="row"] {
+	background: #eeeeee;
+}
+.alternance2 tr:nth-child(odd),
+.alternance2 tr:nth-child(odd) th[scope="row"] {
+	background: #fcfcfc;
+}
+/* Pour les bandeaux de section depuis Mediawiki 1.35 */
+.content table {
+	margin: 0 !important;
+}
+
+
+/**
+ * MISES EN FORME PARTICULIÈRES DES LISTES
+ */
+
+/* ul {
+	margin: 0.5em 0;
+} */
+.content li {
+		margin-bottom: 8px;
+}
+
+/* Classe pour les listes horizontales séparées par des puces.
+
+	 Adaptation de la classe 'hlist' de en:User:Edokter.
+	 (cf. [[mw:Snippets/Horizontal lists]]).
+*/
+.liste-horizontale ul,
+.liste-horizontale li {
+	margin: 0;
+	padding: 0;
+}
+.liste-horizontale ul ul,
+.liste-horizontale li {
+	display: inline;
+}
+.liste-horizontale li:after {
+	content: " · ";
+	font-weight: bold;
+}
+.liste-horizontale li:last-child:after {
+	content: none;
+}
+.liste-horizontale li li:first-child:before {
+	content: " (";
+	font-weight: normal;
+}
+.liste-horizontale li li:last-child:after {
+	content: ") ";
+	font-weight: normal;
+}
+
+/**
+ * Listes sans puces
+ */
+
+.liste-simple ul {
+	line-height: inherit;
+	list-style: none none;
+	margin: 0;
+}
+.liste-simple ul li {
+	margin-bottom: 0;
+}
+
+/* Masquage des éléments de liste vides tant que la même règle existe pour la version bureau (phab:T49673) */
+.mw-empty-li {
+		display: none;
+}
+
+
+/**
+
+ * Page d'accueil
+ */
+
+.page-Main_Page #firstHeading {
+	display: none;
+}
+.page-Main_Page .tagline {
+	color: var(--color-base);
+	font-size: 70% !important;
+	margin-top: -0.25em;
+}
+/* Pour masquer les flèches de sections déroulantes sur les titres de la page d'accueil */
+.page-Wikidébats_Accueil .mw-ui-icon.mw-ui-icon-mf-expand.mw-ui-icon-element.mw-ui-icon-small.indicator.mw-ui-icon-flush-left {
+	display: none;
+}
+.page-Wikidébats_Accueil .collapsible-heading {
+	cursor: initial !important;
+}
+.grid .card {
+	padding-top: 2rem;
+}
+
+
+/*\
+
+* * BANDEAUX
+
+\*/
+
+.bandeau {
+	margin: 0.5em 0;
+	padding: 0.25em;
+	border-style: solid;
+	border-width: 0px 0px 0px 8px;
+	border-color: #77ccff;
+}
+.bandeau-section {
+	display: block;
+	margin: 0.5em 0;
+	border-style: solid;
+	border-width: 1px 0;
+	padding: 2px 0;
+	font-size: 0.85em;
+}
+.bandeau-avertissement {
+	display: inline-block;
+	font-size: 80%;
+	--line-height-medium: 1.57;
+}
+.bandeau-titre, .bandeau-texte {
+	font-size: 75%;
+}
+.bandeau-orange {
+	border-color: #ff8822;
+}
+.bandeau-rouge {
+	border-color: #aa0044;
+}
+.bandeau-vert {
+	border-color: #02a68f	;
+}
+.bandeau-en-tete {
+	margin-bottom: .5em;
+	font-size: 90%;
+}
+
+
+/*\
+* * PAGES DE DÉBATS ET D'ARGUMENTS
+\*/
+
+#Argument_map {
+	--wd-arg-line-height: 1.25;
+}
+.argument-title--map {
+	text-indent: calc(var(--wd-arg-icon-size) + var(--wd-arg-icon-gap));
+}
+.argument-list {
+	margin-bottom: 2em !important;
+}
+.pf-runquery-formcontent h2 {
+	font-size: 140% !important;
+}
+span.pfCreateOrEditButton {
+	margin-left: 0 !important;
+}
+blockquote {
+	border-width: 5px !important;
+	padding: 0em 0.1em 0em 1em !important;
+	font-size: 1em !important;
+	margin: 1em 0;
+	overflow: unset !important;
+}
+blockquote .bandeau-avertissement {
+	font-size: 70% !important;
+	font-family: sans;
+}
+.argument-wrapper blockquote p {
+	margin: 0 0 !important;
+}
+.reference-citation {
+	font-size:.8em;
+}
+.more-content-button {
+	margin-top: 0.75em;
+}
+.more-content-drop.show {
+	display: inline;
+}
+.fleche-remonter {
+	margin-left: 0.35em;
+}
+ul.argument-list {
+	list-style: none !important;
+	padding-left: 0 !important;
+}
+.argument-list .aucun-contenu {
+	margin: 1.25em 0 -0.75em 0;
+}
+.argument-list .argument-title {
+	font-size: 107%;
+	margin-top: 2em;
+	margin-bottom: 0.5em;
+	--wd-arg-icon-left: 0.5em;
+}
+.argument {
+	margin-bottom: 1em;
+}
+.argument-wrapper .argument-title::before {
+	background-size: 11px;
+	width: 17px;
+}
+.mf-icon-expand {
+	background-color: var(--color-base);
+}
+.aucun-argument {
+	margin-bottom: 1.5em;
+}
+.aucun-contenu, .aucun-argument {
+	font-size: 85%;
+}
+.ns-3100 .aucun-argument {
+	margin-top: 1.25em;
+}
+a.external {
+	margin-right: 0.25em;
+}
+/* Pour les formulaires sémantiques */
+.ns-special .minerva__tab-container {
+	border-bottom: none;
+}
+body.ltr #pfForm label.checkboxLabel {
+	margin-right: 10px !important;
+}
+.checkboxLabel {
+	font-size: 90%;
+}
+
+.vePartOfTemplate textarea {
+	padding-right: 0;
+}
+a.addAboveButton {
+	background-size: 14px !important;
+	width: 23px !important;
+	height: 23px !important;
+}
+a.removeButton {
+	background-size: 9px !important;
+	width: 23px !important;
+	height: 23px !important;
+}
+.ve-area-wrapper textarea {
+	padding-right: 0 !important;
+}
+.editOptions {
+	margin-bottom: 0 !important;
+}
+.ns-special table {
+	table-layout: auto !important;
+}
+.intro-formulaire {
+	font-size: 101%;
+	font-style: italic;
+}
+/* MILI Pour les formulaires sémantiques */
+#pfForm .loadingImage {
+	display: none;
+}
+#pfForm .pfImagePreviewWrapper {
+	margin-top: 1em;
+}
+.editButtons span {
+	margin-top: 0.5em;
+}
+
+/* Pour le renommage des pages */
+#wpNewTitleNs {
+	display: none;
+}
+.mw-widget-complexTitleInputWidget .mw-widget-titleInputWidget {
+	max-width: none !important;
+}
+.movepage-wrapper {
+	width: unset !important;
+}
+.minerva__subtitle {
+	font-size: 90%;
+}
+.toc_niveau_1 {
+	display: none;
+}
+#toc ul {
+	padding-inline: 0;
+}
+.toctitle.toctitle h2 {
+	margin-top: 0.75em !important;
+}
+#wpCaptchaWord {
+	border: 1px solid #a2a9b1;
+	padding: 0 6px;
+	line-height: 1.28571429em;
+	margin-top: 0.75em;
+	height: 2.28571429em;
+}
+#pfForm .bandeau-aide .bandeau-icone {
+	padding-right: 0.5em;
+}
+#pfForm .bandeau-aide .bandeau-explications {
+  font-size: 95%;
+}
+/* Pour les champs de texte de Flow */
+.oo-ui-inputWidget-input.oo-ui-textInputWidget-autosized {
+	font-size: 100% !important;
+	font-family: initial;
+}
+.content .mw-parser-output > h1 > span, .content .mw-parser-output > h2 > span, .content .mw-parser-output > h3 > span, .content .mw-parser-output > h4 > span, .content .mw-parser-output > h5 > span, .content .section-heading > span, .content .in-block > span {
+	display: revert;
+}
+
+/* BOUTONS DE MODIFICATION */
+.bouton-modifier a {
+	width: 20px;
+	height: 20px;
+	background-size: 16px 16px;
+}
+.section-heading .bouton-modifier, .titre-references .bouton-modifier {
+	float: right;
+	padding-right: 4px;
+}
+.tagline .bouton-modifier a {
+	padding-left: 0;
+}
+.bouton-modifier a:active {
+	outline-offset: 1px;
+}
+#bouton-renommer, #bouton-modifier-sujet {
+	display: none;
+}
+/* Pour une position adaptée du bouton "renommer" en tête de page */
+.ns-0 .page-heading h1 {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;  /* bouton centré verticalement */
+	flex-wrap: nowrap;
+}
+.ns-0 .page-heading h1 .mw-page-title-main {
+	flex: 1 1 auto;
+	white-space: normal;     /* autorise les retours à la ligne */
+	word-break: break-word;  /* évite les débordements */
+}
+.ns-0 .page-heading h1 #bouton-renommer {
+	flex: 0 0 auto;
+	margin-left: 0.5em;
+	padding-left: 0;
+}
+.ns-0 .page-heading h1 .bouton-modifier a {
+	padding-left: 0;
+}
+.collapsible-heading .bouton-modifier a {
+	display: none;
+}
+.collapsible-heading.open-block .bouton-modifier a {
+	display: inline-block;
+}
+.bandeau-section.wk-icon-wikipedia {
+	padding-right: 36px !important;
+}
+.bandeau-section .bouton-modifier {
+	position: absolute;
+	top: 50%;
+	right: 4px;
+	transform: translateY( -50% );
+}
+
+/* Pour References Tooltips */
+.references-drawer sup {
+	vertical-align: middle;
+}
+.pf-runquery-formcontent {
+	display: initial !important;
+
+}
+.smwtticon {
+	cursor: pointer;
+}
+.formtable tr {
+	display: grid;
+	text-align: left;
+	margin-bottom: 0.5em;
+}
+.autoedit .oo-ui-buttonElement-button {
+	margin-bottom: 0.5em;
+}
+.ns-3100 .autoedit {
+	display: block;
+}
+.autoedit-result-wait {
+	display: none;
+}
+.autoevaluation .mw-ui-icon {
+	display: none;
+}
+.srf-jqplot-pie {
+	display: none;
+}
+.autoevaluation td {
+	display: inherit;
+}
+tr.autoevaluation {
+	border-bottom: 1em solid transparent;
+}
+.ns-3100 ul.autoevaluation,.page-Portail_Testez-vous .autoevaluation ul {
+	list-style: none;
+	padding-left: 0;
+}
+// Pour les boutons des autoévaluations
+.oo-ui-buttonElement-button .oo-ui-labelElement-label {
+	white-space: normal;
+	display: inline-block;
+	text-align: left;
+}
+.logo-aide {
+	padding: 3px;
+}
+.smw-highlighter.smwttinline {
+	cursor: pointer;
+	white-space: nowrap;
+}
+/* Pour les modifications récentes et la liste de suivi */
+.mw-changeslist h4 {
+	padding: 0 !important;
+}
+.client-js .mw-rcfilters-collapsed .mw-rcfilters-head {
+	min-height: 0;
+}
+.mw-special-Recentchanges .mw-usertoollinks::after, .mw-special-Watchlist .mw-usertoollinks::after {
+	float: left;
+}
+.mw-special-Recentchanges .warningbox {
+	display: none;
+}
+.mw-specialpage-summary {
+	line-height: 1.5;
+	font-size: 95%;
+	margin-bottom: 0.5em;
+}
+.mw-rollback-link {
+	margin: 0.5em 0;
+}
+.mw-uctop {
+	display: none;
+}
+.mw-tag-marker-advanced_mobile_edit, .mw-tag-marker-mobile_web_edit {
+	display: none;
+}
+.mw-tag-marker {
+	vertical-align: text-top;
+	height: auto;
+}
+.mw-pager-tools a, .mw-history-undo a {
+	border: 1px solid var(--border-color-muted);
+}
+.ns-special #firstHeading {
+	margin-bottom: 0.5em;
+}
+/* Résumés des modifications */
+.editOptions #wpSummary textarea {
+	line-height: 1.5;
+	resize: none;
+}
+.ns-special .editOptions .oo-ui-buttonElement-button {
+	margin-top: 0.5em;
+}
+.editOptions .oo-ui-fieldLayout-header, .editOptions .oo-ui-checkboxInputWidget-checkIcon {
+	font-size: 95%;
+}
+.mw-rollback-link {
+	margin: 0;
+}
+.mw-rollback-link a {
+	padding: 5px 8px;
+}
+.mw-checkbox-toggle-controls {
+	margin: 1em 0;
+	font-size: 95%;
+}
+.editchangetags-log-submit.mw-log-editchangetags-button.mw-ui-button {
+	margin-top: 0.5em;
+}
+.mw-special-Log #ooui-php-20 {
+	margin-top: 0.5em;
+}
+.diff-title, .diff-multi {
+	font-size: 90%;
+}
+.mw-revslider-container {
+	display: none;
+}
+.diff td div {
+	margin-top: 0.5em;
+}
+.warningbox {
+	background-color: #fef6e7 !important;
+	border-color: #fc3 !important;
+}
+.boite-info td {
+	padding: 1em;
+	overflow-wrap: break-word;
+	overflow: hidden;
+}
+.barre-arborescence {
+	margin: 0.25em 0 1em 0;
+}
+.question-FAQ {
+	line-height: 1.3em;
+	margin: 0 0 1.4em 1em;
+}
+.gallery.mw-gallery-traditional {
+	margin: 0.75em 0 0.25em 0;
+	padding-left: 0;
+}
+.list-thumb.list-thumb-none.list-thumb-x {
+	display: none !important;
+}
+.page-list.thumbs li {
+	padding-left: 16px !important;
+}
+.page-list.thumbs .title {
+	line-height: 1.25em !important;
+}
+/* Pour Category Tree */
+.mw-category-group ul {
+	padding-left: 0 !important;
+	margin-left: 1em;
+}
+.CategoryTreeBullet, .CategoryTreeEmptyBullet {
+	padding-right: 2px !important;
+}
+.patrollink {
+	margin: 1em 0 0.5em 0;
+}
+.ns-0 .page-actions-menu, .ns-4 .page-actions-menu, .ns-3100 .page-actions-menu, .ns-talk .page-actions-menu, .ns-2600 .page-actions-menu {
+	display: none;
+}
+.is-authenticated.ns-0 .page-actions-menu, .is-authenticated.ns-4 .page-actions-menu {
+	display: block;
+}
+.page-actions-menu {
+	border-top: none;
+}
+.overlay-header h2 {
+	margin-top: 0.25em;
+}
+/* Pour Flow */
+.page-Wikidébats_Bistro .minerva__tab-container {
+	display: none;
+}
+
+.oo-ui-inputWidget-input.oo-ui-textInputWidget-autosized {
+	font-family: -apple-system,'BlinkMacSystemFont','Segoe UI','Roboto','Lato','Helvetica','Arial',sans-serif;
+	line-height: 1.5;
+}
+
+.mw-mf-edit-count.meta p {
+	margin-top: 1px;
+	text-transform: initial;
+}
+.mw-ui-icon.mw-ui-icon-before.mw-ui-icon-mf-userAvatar-base20.mw-mf-user {
+	margin-top: 8px;
+}
+.page-list li .watch-this-article {
+	top: 0.5em !important;
+}
+pre {
+	margin: 1em 0;
+}
+.content ol {
+	padding-left: 2em !important;
+	margin: 0.5em 0;
+}
+.contenu-argument blockquote ol {
+	padding-left: 0.5em !important;
+}
+.ns-0 .contenu-argument ul.references-argument {
+	padding-left: 0 !important;
+}
+.argument-vide {
+	font-size: 85%;
+}
+.overlay.search-overlay .search-content {
+	border-bottom: 1px solid var(--border-color-muted,#dadde3) !important;
+}
+#page-secondary-actions {
+	margin-top: 1.5em;
+}
+
+/* Pour l'extension Comments */
+textarea#comment {
+	border: 1px solid var(--border-color-base);
+}
+.site-button {
+	padding: 0.546875em 1em;
+	border: 1px solid var(--border-color-base);
+}
+.c-form-message {
+	width: unset;
+}
+.c-avatar {
+	display:none;
+}
+.c-container {
+	margin: 0;
+}
+select {
+	border: 1px solid var(--border-color-base);
+	padding: 3px;
+}
+.c-item.full, .f-message {
+	width: auto;
+}
+.c-item {
+	border-bottom-color: var(--border-color-muted) !important;
+}
+.c-spy {
+	display: none;
+}
+.c-order-select {
+	float: none;
+}
+.c-order-select select {
+	padding: 6px;
+}
+.reply {
+	margin-left: 8% !important;
+	width: auto;
+}
+.r-message {
+	width: auto;
+}
+.c-comment {
+	font-size: 95%;
+}
+.comments-body textarea#comment {
+	width: -moz-available;
+	width: -webkit-fill-available;
+}
+.comments-body p br {
+	display: none;
+}
+
+
+/* Filtres antiabus */
+#mw-input-deletedfilters, #mw-input-searchoption {
+	margin-top: 0.5em;
+}
+.mw-special-AbuseLog .oo-ui-fieldsetLayout-group.mw-collapsible-content {
+	margin-top: 4em;
+}
+.mw-special-AbuseLog .oo-ui-fieldsetLayout-header.mw-collapsible-toggle {
+	padding-left: 0 !important;
+}
+.mw-special-AbuseLog .oo-ui-widget.oo-ui-widget-enabled.oo-ui-iconElement-icon.oo-ui-icon-expand.oo-ui-iconElement.oo-ui-labelElement-invisible.oo-ui-iconWidget {
+	display: none;
+}
+.mw-special-Log #ooui-php-21 {
+	margin-top: 0.5em;
+}
+
+.oo-ui-messageWidget.oo-ui-messageWidget-block.oo-ui-flaggedElement-warning {
+	margin-bottom: 0.5em;
+}
+// Pour que le champ input des titres d'arguments ne dépassent pas la fenêtre
+.oo-ui-textInputWidget {
+	max-width: 100%;
+}
+.toggle-list-item__anchor[class*="menu__item--pt-"]::before {
+	content: "";
+	display: inline-block;
+	width: 20px;
+	height: 20px;
+	background-repeat: no-repeat;
+	background-position: center;
+	background-size: 18px;
+	margin-inline-end: 8px;
+	vertical-align: middle;
+	opacity: 0.65;
+}
+.toggle-list-item__anchor.menu__item--pt-debates::before {
+	background-image: url(/w/images/fr/1/13/Rechercher.svg);
+}
+.toggle-list-item__anchor.menu__item--pt-about::before {
+	background-image: url(/w/images/fr/6/64/A-propos.svg);
+}
+.toggle-list-item__anchor.menu__item--pt-contact::before {
+	background-image: url(/w/images/fr/a/a5/Contact.svg);
+}
+.toggle-list-item__anchor.menu__item--pt-contributions::before {
+	background-image: url(/w/images/fr/b/ba/Modifier.svg);
+	background-size: 17px;
+	opacity: 1;
+}
+.toggle-list-item__anchor.menu__item--pt-bistro::before {
+	background-image: url(/w/load.php?modules=skins.minerva.mainMenu.advanced.icons&image=speechBubbles&format=original&lang=fr&skin=minerva&version=1ouwi);
+	opacity: 1;
+}
+body.is-authenticated.mw-mf-amc-disabled #pt-wikidebates {
+	margin-top: 22px;
+}
+#mw-mf-page-left .hlist {
+	display: none;
+}
+#mw-mf-page-left #p-personal, #mw-mf-page-left #p-interaction {
+	padding-bottom: 0 !important;
+}
+#mw-mf-page-left ul .toggle-list-item:first-child {
+	border-top: 0;
+}
+#mw-mf-page-left ul .toggle-list-item {
+	margin-top: 0 !important;
+}
+#pt-bistro {
+	border-bottom: 1px solid var(--border-color-muted,#dadde3);
+}
+@media screen and (max-width: 768px) {
+	.smw-column {
+		width: 100% !important;
+	}
+}
+/* Masquage des boutons inutiles de la barre des modifications */
+#p-tb li.toggle-list-item:has(> a.menu__item--page-actions-overflow-permalink), #p-tb li.toggle-list-item:has(> a.menu__item--page-actions-overflow-info), #p-tb li.toggle-list-item:has(> a.menu__item--page-actions-overflow-backlinks) {
+	display: none;
+}
+.width-100 {
+	width: 100%;
+}
+.oo-ui-icon-wikicode::before {
+	background-image: linear-gradient(transparent,transparent),url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2220%22 height=%2220%22 viewBox=%220 0 20 20%22%3E%3Ctitle%3EWikitext%3C/title%3E%3Cpath d=%22M1 3v14h3v-2H3V5h1V3zm4 0v14h4v-2H7V5h2V3zm11 0v2h1v10h-1v2h3V3zm-5 0v2h2v10h-2v2h4V3z%22/%3E%3C/svg%3E");
+	opacity: 0.65;
+}
+.toggle-list-item__anchor {
+	display: inline-flex;
+}
+#p-personal, #p-tb {
+	right: -0.95em;
+}
+.minerva-user-menu-list {
+	min-width: unset;
+}
+
+/* POUR MEDIAWIKI 1.43 */
+.mw-valign-middle img {
+	vertical-align: middle;
+}
+.header-container .branding-box {
+	opacity: 0.98 !important;
+}
+.header-container label {
+	cursor: pointer;
+}
+.minerva-footer-logo {
+	text-align: center;
+}
+.minerva-footer-logo img {
+	height: 55px !important;
+}
+.mw-footer > .post-content .minerva-footer-logo {
+	border: none !important;
+	margin-bottom: 1em;
+}
+li#footer-info-copyright::after, li#footer-places-contact::after {
+	display: none;
+}
+#footer-places {
+	font-size: 80%;
+}
+.mf-font-size-clientpref-small .mw-body .aucun-argument p, .mf-font-size-clientpref-small .content .aucun-argument p {
+	font-size: 0.85rem;
+}
+/* Pour masquer les liens vers les journaux dans l'historique */
+.mw-history-subtitle {
+	display: none;
+}
+/* Pour que le bouton ne dépasse pas la largeur de la page */
+.cdx-button.mw-history-editchangetags-button.historysubmit {
+	max-width: 100%;
+	white-space: normal;
+	word-break: break-word;
+}
+.cdx-message {
+	align-items: center;
+}
+
+/* POUR LES TABLEAUX DES PAGES SPÉCIALES */
+
+/* Étendre les tables du formulaire */
+#mw-revdel-form-revisions table {
+	width: 100%;
+	border-collapse: collapse;
+}
+/* Empiler les cellules (une par ligne) */
+#mw-revdel-form-revisions td {
+	display: block;
+	width: 100%;
+	padding: 0.3em 0;
+}
+/* Masquer les cellules vides (ex. celle avant le bouton) */
+#mw-revdel-form-revisions td:empty {
+	display: none;
+}
+/* Mettre les labels au-dessus des champs */
+#mw-revdel-form-revisions .mw-label label,
+#mw-edittags-tags-selector td:first-child {
+	display: block;
+	font-weight: 600;
+	margin-bottom: 0.25em;
+}
+/* Champs pleine largeur */
+#mw-edittags-tag-list,             /* Nouvelles balises (select multiple) */
+#mw-revdel-form-revisions #wpReason,        /* Motif */
+#mw-revdel-form-revisions .mw-submit input[type="submit"] { /* Bouton */
+	display: block;
+	width: 100%;
+	max-width: 100%;
+	box-sizing: border-box;
+}
+/* Éviter les débordements de texte */
+#mw-revdel-form-revisions em,
+#mw-revdel-form-revisions .mw-input,
+#mw-revdel-form-revisions .mw-submit {
+	word-break: break-word;
+}
+/* Pour ReplaceText par exemple */
+.ns-special table {
+	width: 100%;
+	table-layout: fixed;   /* force les colonnes à rester dans la largeur */
+	border-collapse: collapse;
+}
+.ns-special textarea {
+	width: 100% !important; /* le champ s’adapte à la cellule */
+	box-sizing: border-box;
+}
+.ns-special .ext-replacetext-searchoptions h4 {
+	margin-top: 0.5em !important;
+}
+
+
+/* Applique aux tableaux du formulaire */
+.formtable {
+  width: 100%;
+  table-layout: fixed;   /* pas plus large que le conteneur */
+  border-collapse: collapse;
+}
+/* Chaque cellule prend toute la largeur → retour à la ligne */
+.formtable th,
+.formtable td {
+  display: block;
+  width: 99%;
+  box-sizing: border-box;
+  padding: 6px 0;
+  word-wrap: break-word; /* casse les textes trop longs */
+}
+/* Les champs s’adaptent */
+.formtable input,
+.formtable select,
+.formtable textarea {
+  width: 99% !important;
+  max-width: 99%;
+  box-sizing: border-box;
+}
+
+/* MENU DE DE LA BARRE D'OUTILS*/
+#p-tb .toggle-list-item__anchor.mw-ui-icon.mw-ui-icon-before::before {
+	content: "";
+	display: inline;
+	min-width: 1.25em;
+	min-height: 1.25em;
+	background-repeat: no-repeat;
+	background-position: center;
+	margin-inline-end: 8px;
+	vertical-align: middle;
+}
+#p-tb .mw-ui-icon-wikimedia-language-base20::before {
+	background: url(/w/load.php?modules=skins.minerva.icons.wikimedia&image=language&format=original&lang=fr&skin=minerva&version=hchas);
+}
+#p-tb .menu__item--page-actions-overflow-whatlinkshere, #p-tb .menu__item--page-actions-overflow-smwbrowselink {
+	display: none;
+}
+.minerva-icon--wikicode {
+	mask-image: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2220%22 height=%2220%22 viewBox=%220 0 20 20%22%3E%3Ctitle%3EWikitext%3C/title%3E%3Cpath d=%22M1 3v14h3v-2H3V5h1V3zm4 0v14h4v-2H7V5h2V3zm11 0v2h1v10h-1v2h3V3zm-5 0v2h2v10h-2v2h4V3z%22/%3E%3C/svg%3E");
+}
+
+/* MILI */
+/* Allègement du menu */
+#skin-theme-beta-notice {
+	display: none !important;
+}
+
+/*\
+* * MODE SOMBRE
+\*/
+
+@media (prefers-color-scheme: dark) {
+	:root.skin-theme-clientpref-os {
+		--background-color-interactive: #0d0d0d;
+	}
+	:root.skin-theme-clientpref-os #mw-mf-page-left li a::before,
+	:root.skin-theme-clientpref-os #p-tb .toggle-list-item__anchor.mw-ui-icon.mw-ui-icon-before::before,
+	:root.skin-theme-clientpref-os .wk-reading-navbtn img {
+		filter: invert(1) hue-rotate(180deg);
+	}
+	:root.skin-theme-clientpref-os .mw-no-invert img {
+		filter: none !important;
+	}
+	:root.skin-theme-clientpref-os .toggle-list__list--drop-down,
+	:root.skin-theme-clientpref-os .search:focus {
+		box-shadow: none !important;
+	}
+	:root.skin-theme-clientpref-os #mw-mf-page-left ul .toggle-list-item {
+		border-top: 0;
+	}
+	:root.skin-theme-clientpref-os #pt-bistro {
+		border-bottom: 0;
+	}
+	:root.skin-theme-clientpref-os #p-personal {
+		background-color: var(--background-color-neutral-subtle,#f8f9fa);
+	}
+	:root.skin-theme-clientpref-os section > figure[typeof="mw:File/Thumb"] img {
+		background: none !important;
+	}
+	:root.skin-theme-clientpref-os .ve-ui-targetToolbar-mobile .oo-ui-toolbar-tools > .ve-ui-toolbar-group-back {
+  		border-right: 0;
+	}
+	:root.skin-theme-clientpref-os .header-container.header-chrome {
+		border-bottom: 1px solid var(--border-color-subtle,#c8ccd1);
+	}
+	:root.skin-theme-clientpref-os .wk-reading-navbtn {
+		background-color: #202122;
+	}
+}
+:root.skin-theme-clientpref-night {
+	--background-color-interactive: #0d0d0d;
+}
+:root.skin-theme-clientpref-night #mw-mf-page-left li a::before,
+:root.skin-theme-clientpref-night #p-tb .toggle-list-item__anchor.mw-ui-icon.mw-ui-icon-before::before,
+:root.skin-theme-clientpref-night .wk-reading-navbtn img {
+	filter: invert(1) hue-rotate(180deg);
+}
+:root.skin-theme-clientpref-night .toggle-list__list--drop-down,
+:root.skin-theme-clientpref-night .search:focus {
+	box-shadow: none !important;
+}
+:root.skin-theme-clientpref-night #mw-mf-page-left ul .toggle-list-item {
+	border-top: 0;
+}
+:root.skin-theme-clientpref-night #pt-bistro {
+	border-bottom: 0;
+}
+:root.skin-theme-clientpref-night #p-personal {
+	background-color: var(--background-color-neutral-subtle,#f8f9fa);
+}
+:root.skin-theme-clientpref-night section > figure[typeof="mw:File/Thumb"] img {
+	background: none !important;
+}
+:root.skin-theme-clientpref-night .ve-ui-targetToolbar-mobile .oo-ui-toolbar-tools > .ve-ui-toolbar-group-back {
+ 	border-right: 0;
+}
+:root.skin-theme-clientpref-night .header-container.header-chrome {
+	border-bottom: 1px solid var(--border-color-subtle,#c8ccd1);
+}
+:root.skin-theme-clientpref-night .wk-reading-navbtn {
+	background-color: #202122;
+}
+
+/*\
+* * MODE CLAIR
+\*/
+:root.skin-theme-clientpref-light a.last-modified-bar,
+:root.skin-theme-clientpref-light .mw-footer {
+	border-color: #dadde3;
+}
+@media (prefers-color-scheme: light) {
+	.skin-theme-clientpref-os a.last-modified-bar,
+	.skin-theme-clientpref-os .mw-footer {
+		border-color: #dadde3;
+	}
+}
+:root {
+	--background-color-interactive: #f8f9fa;
+}
+.header-container.header-chrome {
+	box-shadow: inset 0 -1px 3px rgba(0,0,0,0.04) !important;
+}
+
+/* VEToolbar */
+.oo-ui-widget.oo-ui-toolGroup.oo-ui-indicatorElement.oo-ui-popupToolGroup.oo-ui-menuToolGroup.oo-ui-labelElement.oo-ui-widget-enabled {
+	display: none;
+}
+.oo-ui-toolGroup-tools span {
+	margin: 0 0.25em;
+}
+.oo-ui-toolbar-after {
+	float: none !important;
+}
+.ve-ui-targetToolbar-mobile .oo-ui-toolbar-tools {
+	display: inline !important;
+}
+.oo-ui-toolGroup-tools.oo-ui-barToolGroup-tools.oo-ui-toolGroup-enabled-tools {
+	display: flex;
+}
+.oo-ui-widget-disabled {
+	display: none !important;
+}
+.ve-init-mw-target-surface > .ve-ce-surface .ve-ce-attachedRootNode {
+	min-height: auto !important;
+}
+.ve-init-mw-target-surface {
+	margin: 0.5em !important;
+}
+.ve-ce-branchNode:focus {
+ 	border: none !important;
+	box-shadow: none !important;
+}
+.visualeditor {
+	min-height: 300px;
+	margin-top: 0.25em;
+}
+td .visualeditor {
+	width: 97% !important;
+}
+#pfForm .ve-init-mw-target-surface > .ve-ce-surface .ve-ce-attachedRootNode::before {
+	margin-top: 0;
+}
+/* #mwAQ {
+	min-height: 100px;
+} */
+.ve-ce-branchNode.ve-ce-documentNode.ve-ce-attachedRootNode.ve-ce-rootNode.mw-parser-output.mw-show-empty-elt.mw-content-ltr {
+	min-height: 100px !important;
+}
+
+/* Pour les champs de texte comme "Titre affiché" */
+@supports (field-sizing: content) {
+	textarea.autoGrow {
+		field-sizing: content;	/* hauteur = contenu */
+		overflow-y: hidden;		/* pas de scrollbar verticale */
+		min-height: 1lh;		/* 1 ligne au départ */
+	}
+}
+
+.ns-0 .content ul ul {
+	margin: 0.5em 0;
+	margin-inline: 1em 0;
+}
+.oo-ui-messageDialog-actions .oo-ui-actionWidget.oo-ui-labelElement .oo-ui-labelElement-label {
+	line-height: 1.42857143em !important;
+	padding: 1em 0;
+}
+h2.wk-icon-before.collapsible-heading::before {
+	--wd-icon-left: 24px;
+}
+h2.wk-icon-before {
+	text-indent: calc(var(--wd-icon-gap) + var(--wd-icon-size));
+	--wd-icon-gap: 0.5em;
+}
+.bandeau-en-tete {
+	--wd-arg-icon-gap: 1em;
+	--wd-icon-top: calc( 50% - 4px);
+}
+.overlay.search-overlay .results {
+	box-shadow: none !important;
+	border-bottom: 1px solid var(--border-color-muted,#dadde3);
 }
