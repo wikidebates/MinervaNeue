@@ -265,10 +265,16 @@ def main():
 	require(os.environ.get("GITHUB_ACTIONS") == "true" and
 		os.environ.get("GITHUB_REPOSITORY") == "wikidebates/MinervaNeue",
 		"Not running inside the private fork GitHub Actions runner")
+	engine = os.environ.get("MINERVA_CI_BROWSER", "chromium")
+	require(engine in ("chromium", "webkit"), "Unknown browser engine")
 	with sync_playwright() as p:
-		run_device(p.chromium, p.devices["Pixel 7"], "android-chromium")
-		# iPhone viewport/UA is emulated; this still uses Chromium, not WebKit.
-		run_device(p.chromium, p.devices["iPhone 13"], "iphone-viewport-chromium")
+		if engine == "webkit":
+			# Real WebKit rendering engine on Linux with an emulated iPhone
+			# device profile. This is not Apple's branded Safari or real iOS.
+			run_device(p.webkit, p.devices["iPhone 13"], "iphone-webkit")
+		else:
+			run_device(p.chromium, p.devices["Pixel 7"], "android-chromium")
+			run_device(p.chromium, p.devices["iPhone 13"], "iphone-viewport-chromium")
 
 
 if __name__ == "__main__":
