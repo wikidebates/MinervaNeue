@@ -29,6 +29,7 @@ Dans le workflow standard, `tests/ci/privateMobileBrowser.py` utilise **Chromium
 - l'ouverture d'un vrai `Special:FormEdit` ;
 - l'initialisation réelle de VEForAll, l'affichage de sa barre d'outils et son défilement horizontal à la largeur mobile ;
 - un contact tactile sur la zone d'édition, puis une soumission PageForms avec confirmation du texte enregistré via l'API du wiki **jetable**.
+- l'activation de deux éditeurs VEForAll indépendants dans le **même formulaire**, la conservation du texte du premier après saisie dans le second et la sauvegarde effective des deux champs riches via l'API SQLite jetable.
 
 Les navigateurs ne sont autorisés à appeler que la boucle locale. Les tests sont réalisés sur le contenu exact du fork épinglé par la ferme et sur le contenu candidat, sans toucher au site public ni à ses données. Chromium est installé une seule fois par job, sans installation système lourde ; l'installation MediaWiki/Composer et les pages de test sont mutualisées. Le formulaire est réellement enregistré sous SQLite, mais la validation Safari/WebKit et le clavier virtuel physique restent une étape distincte de préproduction.
 
