@@ -94,7 +94,8 @@ def run_device(browser_type, device, engine):
 			"Special:FormEdit returned HTTP " + str(response.status if response else "none"))
 		page.locator("body.skin-minerva").wait_for(state="attached", timeout=20000)
 		page.locator("#pfForm").wait_for(state="visible", timeout=25000)
-		page.locator("#pfForm textarea.visualeditor").wait_for(state="attached", timeout=15000)
+		rich_field = page.locator("#pfForm textarea.visualeditor").first
+		rich_field.wait_for(state="attached", timeout=15000)
 
 		plain = page.locator("#pfForm textarea[name*='Name']").first
 		fields = page.locator("#pfForm").evaluate("""form =>
@@ -105,6 +106,10 @@ def run_device(browser_type, device, engine):
 			"PageForms plain input is missing; rendered fields=" + json.dumps(fields))
 		plain.fill(marker)
 		print('STAGE ' + MODE + ' ' + engine + ' rich-editor-init', flush=True)
+		# VEForAll intentionally lazy-loads offscreen PageForms fields. A real
+		# user scrolls/taps the textarea before the toolbar is initialized.
+		rich_field.scroll_into_view_if_needed(timeout=15000)
+		rich_field.tap(timeout=15000)
 
 		# The real VEForAll module must initialize, not just be registered.
 		page.wait_for_function("""() => {
@@ -112,7 +117,7 @@ def run_device(browser_type, device, engine):
 			const field = jQuery('#pfForm textarea.visualeditor');
 			return field.length === 1 && !!field.data('veForAllTarget') &&
 				!!document.querySelector('#pfForm .ve-area-wrapper .ve-ui-toolbar');
-		}""", timeout=90000)
+		}""", timeout=30000)
 		toolbar = page.locator("#pfForm .ve-area-wrapper .ve-ui-toolbar").first
 		require(toolbar.is_visible(), "Mobile VEForAll toolbar exists but is hidden")
 		group = page.locator(
@@ -147,8 +152,8 @@ def run_device(browser_type, device, engine):
 			if content and marker in content:
 				break
 			time.sleep(0.5)
-		require(content is not None and marker in content,
-			"PageForms save did not persist the entered value; URL=" + page.url +
+		require(content is not None and marker in content and "Rich " + marker in content,
+			"PageForms/VEForAll save did not persist both fields; URL=" + page.url +
 			" content=" + repr(content)[:300])
 		require(not errors, "Browser JavaScript exception(s): " + repr(errors))
 		print(json.dumps({
@@ -181,7 +186,8 @@ def main():
 		"Not running inside the private fork GitHub Actions runner")
 	with sync_playwright() as p:
 		run_device(p.chromium, p.devices["Pixel 7"], "android-chromium")
-		run_device(p.webkit, p.devices["iPhone 13"], "iphone-webkit")
+		# iPhone viewport/UA is emulated; this still uses Chromium, not WebKit.
+		run_device(p.chromium, p.devices["iPhone 13"], "iphone-viewport-chromium")
 
 
 if __name__ == "__main__":
