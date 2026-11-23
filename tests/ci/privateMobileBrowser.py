@@ -299,6 +299,56 @@ def run_device(browser_type, device, engine):
 			second_value in models["second"],
 			"Two VisualEditor instances do not preserve separate unsaved content")
 
+		# Verify responsive toolbar layout at a narrow viewport and after a
+		# portrait-to-landscape-sized resize. This does not emulate a physical
+		# device rotation or keyboard; it exercises actual browser reflow.
+		original_viewport = page.viewport_size
+		require(original_viewport is not None and
+			original_viewport["width"] < original_viewport["height"],
+			"Expected a portrait browser viewport before layout regression")
+		viewports = [
+			{"width": 320, "height": 640},
+			{"width": original_viewport["height"],
+				"height": original_viewport["width"]},
+			original_viewport
+		]
+		for size in viewports:
+			page.set_viewport_size(size)
+			page.wait_for_function(
+				"expected => Math.abs(window.innerWidth - expected) <= 3",
+				arg=size["width"], timeout=7000
+			)
+			geometry = page.evaluate("""() => {
+				const nodes = Array.from(document.querySelectorAll(
+					'#pfForm .ve-area-wrapper .ve-ui-toolbar > .oo-ui-toolbar-bar ' +
+					'> .oo-ui-toolbar-tools:not(.oo-ui-toolbar-after)'));
+				return {
+					viewport: window.innerWidth,
+					groups: nodes.map(node => ({
+						overflow: getComputedStyle(node).overflowX,
+						right: node.getBoundingClientRect().right
+					}))
+				};
+			}""")
+			print("MOBILE VIEWPORT " + json.dumps({
+				"requested": size, "measured": geometry
+			}), flush=True)
+			require(len(geometry["groups"]) == 2 and all(
+				item["overflow"] == "auto" and
+				item["right"] <= geometry["viewport"] + 5
+				for item in geometry["groups"]
+			), "VEForAll toolbars overflow or lose scrollability after viewport resize")
+		restored_models = page.evaluate("""() => {
+			return jQuery('#pfForm textarea.visualeditor').toArray().map(node => {
+				const target = jQuery(node).data('veForAllTarget');
+				return target && target.getSurface().getHtml();
+			});
+		}""")
+		require(len(restored_models) == 2 and
+			rich_value in (restored_models[0] or "") and
+			second_value in (restored_models[1] or ""),
+			"Viewport resize discarded unsaved content in a VEForAll instance")
+
 		save = page.locator("#pfForm [name='wpSave']").first
 		require(save.count() == 1, "PageForms save action is missing")
 		print('STAGE ' + MODE + ' ' + engine + ' form-save', flush=True)
@@ -321,7 +371,8 @@ def run_device(browser_type, device, engine):
 			"checks": [
 				"anonymous Minerva HTML", "actual authenticated PageForms",
 				"VEForAll initialized", "toolbar visible and scrollable",
-				"two independent VEForAll editors", "both rich fields saved to disposable SQLite"
+				"two independent VEForAll editors", "narrow/landscape toolbar reflow",
+				"both rich fields saved to disposable SQLite"
 			],
 			"savedTitle": target, "layout": layout,
 			"javascriptErrors": errors
