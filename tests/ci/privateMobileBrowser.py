@@ -67,7 +67,12 @@ def run_device(browser_type, device, engine):
 	context.route("**/*", local_request)
 	page = context.new_page()
 	errors = []
+	console_errors = []
+	failed_requests = []
 	page.on("pageerror", lambda error: errors.append(str(error)))
+	page.on("console", lambda message: console_errors.append(message.text[:900])
+		if message.type in ("warning", "error") else None)
+	page.on("requestfailed", lambda request: failed_requests.append(request.url))
 
 	try:
 		print('STAGE ' + MODE + ' ' + engine + ' anonymous-page', flush=True)
@@ -142,6 +147,17 @@ def run_device(browser_type, device, engine):
 					marks: performance.getEntriesByType('mark').map(x => x.name)
 				};
 			}""")
+			failed_modules = page.evaluate("""async () => {
+				try {
+					await mw.loader.using(['ext.veforall.core.mobile']);
+					return 'unexpectedly-ready';
+				} catch (e) {
+					return String(e && e.stack || e).slice(0, 2400);
+				}
+			}""")
+			state["loaderError"] = failed_modules
+			state["consoleErrors"] = console_errors[-20:]
+			state["failedRequests"] = failed_requests[-20:]
 			print("RICH EDITOR DIAGNOSTIC " + json.dumps(state), flush=True)
 			raise
 		toolbar = page.locator("#pfForm .ve-area-wrapper .ve-ui-toolbar").first
