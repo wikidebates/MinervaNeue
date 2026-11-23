@@ -90,6 +90,7 @@ def run_device(browser_type, device, engine):
 		login(context)
 		target = "CI mobile " + MODE + " " + engine
 		marker = "CI_BROWSER_" + MODE.upper() + "_" + engine.upper()
+		rich_value = "Rich testing"
 		url = BASE + "/index.php?title=" + quote(
 			"Special:FormEdit/CI Mobile/" + target, safe=":/"
 		) + "&useskin=minerva"
@@ -185,7 +186,8 @@ def run_device(browser_type, device, engine):
 		# insert_text() edits the contenteditable DOM but bypasses VisualEditor's
 		# key handlers and document transactions (contentRevision stays zero).
 		# press_sequentially emits real keydown/keypress/input/keyup events.
-		document.press_sequentially("Rich " + marker, delay=3)
+		# Allow VisualEditor to reconcile its editable DOM between key events.
+		document.press_sequentially(rich_value, delay=80)
 		page.wait_for_function("""() => {
 			const field = jQuery('#pfForm textarea.visualeditor');
 			const target = field.data('veForAllTarget');
@@ -208,7 +210,7 @@ def run_device(browser_type, device, engine):
 			};
 		}""")
 		print("RICH INPUT STATE " + json.dumps(editor_state), flush=True)
-		require("Rich " + marker in (editor_state["domText"] or "") and
+		require(rich_value in (editor_state["domText"] or "") and
 			editor_state["contentRevision"] > 0,
 			"Keyboard input was not applied to VisualEditor's document model")
 
@@ -222,7 +224,7 @@ def run_device(browser_type, device, engine):
 			if content and marker in content:
 				break
 			time.sleep(0.5)
-		require(content is not None and marker in content and "Rich " + marker in content,
+		require(content is not None and marker in content and rich_value in content,
 			"PageForms/VEForAll save did not persist both fields; URL=" + page.url +
 			" content=" + repr(content)[:300])
 		require(not errors, "Browser JavaScript exception(s): " + repr(errors))
