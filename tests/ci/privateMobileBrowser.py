@@ -185,11 +185,18 @@ def run_device(browser_type, device, engine):
 		document.wait_for(state="visible", timeout=30000)
 		print('STAGE ' + MODE + ' ' + engine + ' rich-editor-tap', flush=True)
 		document.tap()
-		# insert_text() edits the contenteditable DOM but bypasses VisualEditor's
-		# key handlers and document transactions (contentRevision stays zero).
-		# press_sequentially emits real keydown/keypress/input/keyup events.
-		# Real keydown/input events (not insert_text) must update the VE model.
-		document.press_sequentially(rich_value, delay=80)
+		# Mobile keyboards begin typing only once VE's surface/caret have focus.
+		# Synthetic Playwright keys otherwise precede the selection transition.
+		page.wait_for_function("""() => {
+			const target = jQuery('#pfForm textarea.visualeditor').data('veForAllTarget');
+			const surface = target && target.getSurface();
+			return surface && surface.getModel().getSelection() !== null;
+		}""", timeout=7000)
+		page.wait_for_timeout(400)
+		document.press("End")
+		page.wait_for_timeout(100)
+		# Full keydown/keypress/input/keyup events, never direct DOM injection.
+		document.press_sequentially(rich_value, delay=100)
 		page.wait_for_function("""() => {
 			const field = jQuery('#pfForm textarea.visualeditor');
 			const target = field.data('veForAllTarget');
