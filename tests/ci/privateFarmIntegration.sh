@@ -15,7 +15,15 @@ test -f "$fork/skin.json"
 test -d "$fork/.git"
 
 lab=$(mktemp -d "$RUNNER_TEMP/wikidebates-private-minerva-XXXXXX")
-trap 'rm -rf "$lab"' EXIT
+server_pid=""
+cleanup() {
+	if [[ -n "$server_pid" ]]; then
+		kill -- "-$server_pid" 2>/dev/null || true
+		wait "$server_pid" 2>/dev/null || true
+	fi
+	rm -rf "$lab"
+}
+trap cleanup EXIT
 farm="$lab/farm"
 
 # The farm is public; the private fork is already checked out by its own workflow.
@@ -40,7 +48,7 @@ echo "CANDIDATE_MINERVA $(git -C "$fork" rev-parse HEAD)"
 
 # Exact gitlinks, never remote branch heads. No private repo cloned from the farm.
 git -C "$farm" -c url.https://github.com/.insteadOf=git@github.com: \
-	submodule update --init --depth 1 -- \
+	submodule update --init --recursive --depth 1 -- \
 	extensions/VisualEditor \
 	extensions/VEForAll \
 	extensions/MobileFrontend
@@ -53,6 +61,17 @@ for module in extensions/VisualEditor extensions/VEForAll extensions/MobileFront
 		exit 1
 	fi
 done
+
+# VisualEditor itself pins lib/ve as a nested Git submodule. Without it,
+# ResourceLoader can fail with RuntimeException even though HTTP returns 200.
+ve_submodule=extensions/VisualEditor/lib/ve
+ve_expected=$(git -C "$farm/extensions/VisualEditor" ls-files --stage -- lib/ve | awk '$1 == "160000" {print $2}')
+ve_actual=$(git -C "$farm/$ve_submodule" rev-parse HEAD)
+if [[ ! "$ve_expected" =~ ^[0-9a-f]{40}$ || "$ve_expected" != "$ve_actual" ]]; then
+	echo "VisualEditor nested lib/ve was not installed at the pinned commit." >&2
+	exit 1
+fi
+echo "PINNED_VISUALEDITOR_LIB_VE $ve_actual"
 
 cd "$farm"
 composer install --no-interaction --prefer-dist --no-progress
@@ -110,4 +129,73 @@ for mode in pinned candidate; do
 	vendor/bin/phpunit "$fork/tests/ci/PrivateFarmMinervaTest.php"
 done
 
-echo "Private fork, pinned farm, VEForAll, PageForms and MobileFrontend smoke: PASS."
+
+# Create pages only in the disposable SQLite installation through MediaWiki's
+# native maintenance command. No public wiki credentials or API URLs are used.
+php maintenance/run.php update --quick
+
+cat <<'WIKI' | php maintenance/run.php edit --createonly 'Template:CI Mobile'
+<includeonly><div class="ci-mobile-saved">{{{Name|}}}</div>
+<div class="ci-mobile-rich">{{{Body|}}}</div></includeonly>
+WIKI
+
+cat <<'WIKI' | php maintenance/run.php edit --createonly 'Form:CI Mobile'
+<noinclude>Disposable private Minerva browser test form.</noinclude>
+<includeonly>
+{{{for template|CI Mobile}}}
+{| class="formtable"
+! Name:
+| {{{field|Name|input type=text|mandatory}}}
+|-
+! Rich text:
+| {{{field|Body|input type=textarea|editor=visualeditor|rows=3}}}
+|}
+{{{end template}}}
+{{{standard input|save}}}
+</includeonly>
+WIKI
+
+python3 -m venv "$lab/playwright-env"
+"$lab/playwright-env/bin/python" -m pip install --disable-pip-version-check --no-input \
+	'playwright==1.56.0'
+"$lab/playwright-env/bin/python" -m playwright install chromium
+
+for mode in pinned candidate; do
+	if [[ "$mode" == "pinned" ]]; then
+		mount_skin "$lab/pinned-skin"
+	else
+		mount_skin "$fork"
+	fi
+
+	# Four workers prevent reentrant local Parsoid/VisualEditor HTTP requests
+	# from deadlocking the PHP development server.
+	setsid env PHP_CLI_SERVER_WORKERS=4 php -d opcache.enable_cli=0 \
+		-S 127.0.0.1:8765 -t "$farm" > "$lab/http-$mode.log" 2>&1 &
+	server_pid=$!
+	ready=0
+	for attempt in {1..60}; do
+		if curl --silent --fail --max-time 2 \
+			'http://127.0.0.1:8765/index.php?title=Main_Page' >/dev/null; then
+			ready=1
+			break
+		fi
+		sleep 0.25
+	done
+	if [[ "$ready" != 1 ]]; then
+		tail -n 100 "$lab/http-$mode.log" >&2
+		echo "Loopback-only MediaWiki server did not become ready" >&2
+		exit 1
+	fi
+	echo "Testing real mobile browsers with $mode Minerva skin."
+	if ! timeout --signal=TERM --kill-after=5s 180s env MINERVA_CI_MODE="$mode" \
+		"$lab/playwright-env/bin/python" "$fork/tests/ci/privateMobileBrowser.py"; then
+		echo "Disposable MediaWiki HTTP log (last 100 lines):" >&2
+		tail -n 100 "$lab/http-$mode.log" >&2
+		exit 1
+	fi
+	kill -- "-$server_pid" 2>/dev/null || true
+	wait "$server_pid" 2>/dev/null || true
+	server_pid=""
+done
+
+echo "Private Minerva fork: pinned/candidate PHP and Chromium mobile viewport smoke PASS."
