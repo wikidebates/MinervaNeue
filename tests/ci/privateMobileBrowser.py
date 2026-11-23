@@ -306,6 +306,39 @@ def run_device(browser_type, device, engine):
 			second_value in models["second"],
 			"Two VisualEditor instances do not preserve separate unsaved content")
 
+		# Returning to the first editor must not lose either unsaved model.
+		# Use real browser key events (not DOM/model injection) and check the
+		# new text separately to avoid relying on WebKit caret placement.
+		print('STAGE ' + MODE + ' ' + engine + ' revisit-first-rich-editor', flush=True)
+		first_document.tap()
+		page.wait_for_function("""() => {
+			const target = jQuery('#pfForm textarea.visualeditor').first().data('veForAllTarget');
+			const surface = target && target.getSurface();
+			return surface && surface.getModel().getSelection() !== null;
+		}""", timeout=7000)
+		page.wait_for_timeout(400)
+		amendment = "zz"
+		first_document.press_sequentially(amendment, delay=100)
+		page.wait_for_function("""expected => {
+			const target = jQuery('#pfForm textarea.visualeditor').first().data('veForAllTarget');
+			const html = target && target.getSurface().getHtml();
+			const node = document.querySelector(
+				'#pfForm .ve-ce-documentNode[contenteditable="true"]');
+			return html && html.includes(expected) && node &&
+				(node.textContent || '').includes(expected);
+		}""", arg=amendment, timeout=7000)
+		revisited_models = page.evaluate("""() => {
+			return jQuery('#pfForm textarea.visualeditor').toArray().map(node => {
+				const target = jQuery(node).data('veForAllTarget');
+				return target && target.getSurface().getHtml();
+			});
+		}""")
+		require(len(revisited_models) == 2 and
+			all(value in (revisited_models[0] or "")
+				for value in (rich_value, amendment)) and
+			second_value in (revisited_models[1] or ""),
+			"Revisiting first editor lost an unsaved change or changed second editor")
+
 		# Verify responsive toolbar layout at a narrow viewport and after a
 		# portrait-to-landscape-sized resize. This does not emulate a physical
 		# device rotation or keyboard; it exercises actual browser reflow.
@@ -379,7 +412,8 @@ def run_device(browser_type, device, engine):
 			});
 		}""")
 		require(len(restored_models) == 2 and
-			rich_value in (restored_models[0] or "") and
+			all(value in (restored_models[0] or "")
+				for value in (rich_value, amendment)) and
 			second_value in (restored_models[1] or ""),
 			"Viewport resize discarded unsaved content in a VEForAll instance")
 
@@ -390,7 +424,7 @@ def run_device(browser_type, device, engine):
 		content = None
 		for _ in range(40):
 			content = current_content(context, target)
-			if content and all(value in content for value in (marker, rich_value, second_value)):
+			if content and all(value in content for value in (marker, rich_value, amendment, second_value)):
 				break
 			time.sleep(0.5)
 		require(content is not None and
@@ -405,7 +439,8 @@ def run_device(browser_type, device, engine):
 			"checks": [
 				"anonymous Minerva HTML", "actual authenticated PageForms",
 				"VEForAll initialized", "toolbar visible and scrollable",
-				"two independent VEForAll editors", "narrow/landscape toolbar reflow",
+				"two independent VEForAll editors", "edit first after second",
+				"narrow/landscape toolbar reflow",
 				"both rich fields saved to disposable SQLite"
 			],
 			"savedTitle": target, "layout": layout,
