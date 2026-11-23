@@ -339,6 +339,75 @@ def run_device(browser_type, device, engine):
 			second_value in (revisited_models[1] or ""),
 			"Revisiting first editor lost an unsaved change or changed second editor")
 
+		# Exercise longer, accented input and real paragraph creation.
+		# Playwright sends keyboard events to VE; no direct DOM/model writing.
+		print('STAGE ' + MODE + ' ' + engine + ' accented-multiline-input', flush=True)
+		french_line = "Débat français : idées, économie et solidarité."
+		long_line = ("Cette phrase assez longue vérifie que les mots et les espaces " +
+			"restent dans le bon ordre sur un écran mobile avec un champ enrichi.")
+		first_document.press("Enter")
+		first_document.press_sequentially(french_line, delay=35)
+		first_document.press("Enter")
+		first_document.press_sequentially(long_line, delay=20)
+		page.wait_for_function("""expected => {
+			const target = jQuery('#pfForm textarea.visualeditor').first().data('veForAllTarget');
+			if (!target) return false;
+			const html = target.getSurface().getHtml();
+			const container = document.createElement('div');
+			container.innerHTML = html;
+			const text = container.textContent || '';
+			return expected.every(item => text.includes(item)) &&
+				(container.querySelectorAll('p').length >= 3);
+		}""", arg=[french_line, long_line], timeout=15000)
+
+		# Delete an intentional typo with Backspace, verify the final model,
+		# then undo a separate short insertion with the real keyboard shortcut.
+		print('STAGE ' + MODE + ' ' + engine + ' backspace-and-undo', flush=True)
+		typo = "corrigerx"
+		corrected = "corriger"
+		first_document.press_sequentially(typo, delay=35)
+		page.wait_for_function("""expected => {
+			const target = jQuery('#pfForm textarea.visualeditor').first().data('veForAllTarget');
+			return target && target.getSurface().getHtml().includes(expected);
+		}""", arg=typo, timeout=7000)
+		first_document.press("Backspace")
+		page.wait_for_function("""expected => {
+			const target = jQuery('#pfForm textarea.visualeditor').first().data('veForAllTarget');
+			if (!target) return false;
+			const html = target.getSurface().getHtml();
+			return html.includes(expected[0]) && !html.includes(expected[1]);
+		}""", arg=[corrected, typo], timeout=7000)
+
+		# Let VE's normal undo coalescing window finish before the next edit.
+		page.wait_for_timeout(1600)
+		undo_probe = "annulationprovisoire"
+		first_document.press_sequentially(undo_probe, delay=45)
+		page.wait_for_function("""expected => {
+			const target = jQuery('#pfForm textarea.visualeditor').first().data('veForAllTarget');
+			return target && target.getSurface().getHtml().includes(expected);
+		}""", arg=undo_probe, timeout=7000)
+		first_document.press("ControlOrMeta+z")
+		page.wait_for_function("""expected => {
+			const targets = jQuery('#pfForm textarea.visualeditor').toArray().map(
+				node => jQuery(node).data('veForAllTarget'));
+			if (!targets[0] || !targets[1]) return false;
+			const first = targets[0].getSurface().getHtml();
+			const second = targets[1].getSurface().getHtml();
+			const container = document.createElement('div');
+			container.innerHTML = first;
+			const text = container.textContent || '';
+			return expected.required.every(item => text.includes(item)) &&
+				!text.includes(expected.undone) &&
+				second.includes(expected.second);
+		}""", arg={
+			"required": [rich_value, amendment, french_line, long_line, corrected],
+			"undone": undo_probe, "second": second_value
+		}, timeout=10000)
+		print("KEYBOARD EDITS VERIFIED " + json.dumps({
+			"accented": french_line, "multiline": True, "longCharacters": len(long_line),
+			"backspace": corrected, "undo": True
+		}, ensure_ascii=False), flush=True)
+
 		# Verify responsive toolbar layout at a narrow viewport and after a
 		# portrait-to-landscape-sized resize. This does not emulate a physical
 		# device rotation or keyboard; it exercises actual browser reflow.
@@ -413,24 +482,30 @@ def run_device(browser_type, device, engine):
 		}""")
 		require(len(restored_models) == 2 and
 			all(value in (restored_models[0] or "")
-				for value in (rich_value, amendment)) and
+				for value in (rich_value, amendment, french_line, long_line, corrected)) and
+			typo not in (restored_models[0] or "") and
+			undo_probe not in (restored_models[0] or "") and
 			second_value in (restored_models[1] or ""),
-			"Viewport resize discarded unsaved content in a VEForAll instance")
+			"Viewport resize discarded or changed edited VEForAll content")
 
 		save = page.locator("#pfForm [name='wpSave']").first
 		require(save.count() == 1, "PageForms save action is missing")
 		print('STAGE ' + MODE + ' ' + engine + ' form-save', flush=True)
 		save.click(timeout=30000)
 		content = None
+		saved_values = (marker, rich_value, amendment, french_line,
+			long_line, corrected, second_value)
 		for _ in range(40):
 			content = current_content(context, target)
-			if content and all(value in content for value in (marker, rich_value, amendment, second_value)):
+			if (content and all(value in content for value in saved_values) and
+				typo not in content and undo_probe not in content):
 				break
 			time.sleep(0.5)
 		require(content is not None and
-			all(value in content for value in (marker, rich_value, second_value)),
-			"PageForms/VEForAll save did not persist all three fields; URL=" + page.url +
-			" content=" + repr(content)[:500])
+			all(value in content for value in saved_values) and
+			typo not in content and undo_probe not in content,
+			"PageForms/VEForAll save did not persist corrected multiline contents; URL=" +
+			page.url + " content=" + repr(content)[:700])
 		require(not errors, "Browser JavaScript exception(s): " + repr(errors))
 		print(json.dumps({
 			"mode": MODE,
@@ -440,6 +515,7 @@ def run_device(browser_type, device, engine):
 				"anonymous Minerva HTML", "actual authenticated PageForms",
 				"VEForAll initialized", "toolbar visible and scrollable",
 				"two independent VEForAll editors", "edit first after second",
+				"accented long and multiline keyboard input", "Backspace and keyboard undo",
 				"narrow/landscape toolbar reflow",
 				"both rich fields saved to disposable SQLite"
 			],
