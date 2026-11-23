@@ -182,7 +182,15 @@ def run_device(browser_type, device, engine):
 		document.wait_for(state="visible", timeout=30000)
 		print('STAGE ' + MODE + ' ' + engine + ' rich-editor-tap', flush=True)
 		document.tap()
-		page.keyboard.insert_text("Rich " + marker)
+		# insert_text() edits the contenteditable DOM but bypasses VisualEditor's
+		# key handlers and document transactions (contentRevision stays zero).
+		# press_sequentially emits real keydown/keypress/input/keyup events.
+		document.press_sequentially("Rich " + marker, delay=3)
+		page.wait_for_function("""() => {
+			const field = jQuery('#pfForm textarea.visualeditor');
+			const target = field.data('veForAllTarget');
+			return target && target.contentRevision > 0;
+		}""", timeout=5000)
 		editor_state = page.evaluate("""() => {
 			const field = jQuery('#pfForm textarea.visualeditor');
 			const target = field.data('veForAllTarget');
@@ -200,8 +208,9 @@ def run_device(browser_type, device, engine):
 			};
 		}""")
 		print("RICH INPUT STATE " + json.dumps(editor_state), flush=True)
-		require("Rich " + marker in (editor_state["domText"] or ""),
-			"Test keyboard input did not reach the rich editor contenteditable element")
+		require("Rich " + marker in (editor_state["domText"] or "") and
+			editor_state["contentRevision"] > 0,
+			"Keyboard input was not applied to VisualEditor's document model")
 
 		save = page.locator("#pfForm [name='wpSave']").first
 		require(save.count() == 1, "PageForms save action is missing")
