@@ -90,9 +90,9 @@ def run_device(browser_type, device, engine):
 		login(context)
 		target = "CI mobile " + MODE + " " + engine
 		marker = "CI_BROWSER_" + MODE.upper() + "_" + engine.upper()
-		# Identical repeated keystrokes avoid the emulated first-caret positioning
-		# artifact while still requiring real VisualEditor model transactions.
-		rich_value = "XX"
+		# Lowercase avoids synthetic Shift-modifier differences across engines,
+		# while identical letters still detect lost input in the VE model.
+		rich_value = "xx"
 		url = BASE + "/index.php?title=" + quote(
 			"Special:FormEdit/CI Mobile/" + target, safe=":/"
 		) + "&useskin=minerva"
