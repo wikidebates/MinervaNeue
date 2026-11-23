@@ -94,7 +94,12 @@ def run_device(browser_type, device, engine):
 		page.locator("#pfForm textarea.visualeditor").wait_for(state="attached", timeout=15000)
 
 		plain = page.locator("#pfForm input[name*='Name']").first
-		require(plain.count() == 1, "PageForms plain input is missing")
+		fields = page.locator("#pfForm").evaluate("""form =>
+			Array.from(form.querySelectorAll('input, textarea')).map(
+				x => ({name: x.name, type: x.type, id: x.id, cls: x.className})
+			)""")
+		require(plain.count() == 1,
+			"PageForms plain input is missing; rendered fields=" + json.dumps(fields))
 		plain.fill(marker)
 
 		# The real VEForAll module must initialize, not just be registered.
