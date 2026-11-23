@@ -1,0 +1,51 @@
+name: Private Minerva WebKit mobile integration
+
+on:
+  pull_request:
+    branches:
+      - integration-REL1_43-1.43.11
+    paths:
+      - '.github/workflows/minerva-webkit-regressions.yml'
+      - 'tests/ci/privateFarmIntegration.sh'
+      - 'tests/ci/privateMobileBrowser.py'
+      - 'tests/ci/PrivateFarmMinervaTest.php'
+      - 'skin.json'
+      - 'includes/**'
+      - 'resources/**'
+      - 'skinStyles/**'
+  schedule:
+    - cron: '41 4 * * 1'
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  farm-webkit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          coverage: none
+          extensions: sqlite3, pdo_sqlite, intl, mbstring, dom, xml
+          tools: composer:v2
+      - name: Validate disposable integration scripts
+        run: |
+          bash -n tests/ci/privateFarmIntegration.sh
+          php -l tests/ci/PrivateFarmMinervaTest.php
+          python3 -m py_compile tests/ci/privateMobileBrowser.py
+      - name: Validate pinned and candidate Minerva in WebKit iPhone profile
+        env:
+          MINERVA_CI_BROWSER: webkit
+          COMPOSER_NO_INTERACTION: '1'
+        run: bash tests/ci/privateFarmIntegration.sh

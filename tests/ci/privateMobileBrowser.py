@@ -90,9 +90,9 @@ def run_device(browser_type, device, engine):
 		login(context)
 		target = "CI mobile " + MODE + " " + engine
 		marker = "CI_BROWSER_" + MODE.upper() + "_" + engine.upper()
-		# Identical repeated keystrokes avoid the emulated first-caret positioning
-		# artifact while still requiring real VisualEditor model transactions.
-		rich_value = "XX"
+		# Lowercase avoids synthetic Shift-modifier differences across engines,
+		# while identical letters still detect lost input in the VE model.
+		rich_value = "xx"
 		url = BASE + "/index.php?title=" + quote(
 			"Special:FormEdit/CI Mobile/" + target, safe=":/"
 		) + "&useskin=minerva"
@@ -193,8 +193,11 @@ def run_device(browser_type, device, engine):
 			return surface && surface.getModel().getSelection() !== null;
 		}""", timeout=7000)
 		page.wait_for_timeout(400)
-		document.press("End")
-		page.wait_for_timeout(100)
+		# Playwright's synthetic End key is not part of an iPhone keyboard.
+		# Avoid moving WebKit's native caret with a non-mobile key.
+		if engine != "iphone-webkit":
+			document.press("End")
+			page.wait_for_timeout(100)
 		# Full keydown/keypress/input/keyup events, never direct DOM injection.
 		document.press_sequentially(rich_value, delay=100)
 		page.wait_for_function("""() => {
@@ -202,6 +205,16 @@ def run_device(browser_type, device, engine):
 			const target = field.data('veForAllTarget');
 			return target && target.contentRevision > 0;
 		}""", timeout=5000)
+		# WebKit may update the underlying VE model before synchronizing the
+		# visible contenteditable DOM. Wait briefly, then report both signals.
+		try:
+			page.wait_for_function("""expected => {
+				const node = document.querySelector(
+					'#pfForm .ve-ce-documentNode[contenteditable="true"]');
+				return node && (node.textContent || '').includes(expected);
+			}""", arg=rich_value, timeout=4000)
+		except PlaywrightTimeoutError:
+			pass
 		editor_state = page.evaluate("""() => {
 			const field = jQuery('#pfForm textarea.visualeditor');
 			const target = field.data('veForAllTarget');
@@ -210,18 +223,25 @@ def run_device(browser_type, device, engine):
 			return {
 				fieldName: field.attr('name'),
 				domText: node ? node.innerText : null,
+				domTextContent: node ? node.textContent : null,
+				viewHtml: node ? String(node.innerHTML).slice(0, 500) : null,
 				activeTag: active ? active.tagName : null,
 				activeClass: active ? String(active.className).slice(0, 200) : null,
 				pendingSync: field.hasClass('ve-for-all-waiting-for-update'),
 				pendingRequest: !!(target && target.pendingUpdatePromise),
 				contentRevision: target ? target.contentRevision : null,
+				modelHtml: target && target.getSurface() ?
+					String(target.getSurface().getHtml()).slice(0, 500) : null,
 				textareaValue: String(field.val()).slice(0, 250)
 			};
 		}""")
 		print("RICH INPUT STATE " + json.dumps(editor_state), flush=True)
-		require(rich_value in (editor_state["domText"] or "") and
-			editor_state["contentRevision"] > 0,
-			"Keyboard input was not applied to VisualEditor's document model")
+		require(editor_state["contentRevision"] > 0 and
+			rich_value in (editor_state["modelHtml"] or ""),
+			"Keyboard input did not update VisualEditor's document model")
+		require(rich_value in (editor_state["domText"] or "") or
+			rich_value in (editor_state["domTextContent"] or ""),
+			"VisualEditor model has input, but the contenteditable DOM did not render it")
 
 		save = page.locator("#pfForm [name='wpSave']").first
 		require(save.count() == 1, "PageForms save action is missing")
@@ -265,10 +285,16 @@ def main():
 	require(os.environ.get("GITHUB_ACTIONS") == "true" and
 		os.environ.get("GITHUB_REPOSITORY") == "wikidebates/MinervaNeue",
 		"Not running inside the private fork GitHub Actions runner")
+	engine = os.environ.get("MINERVA_CI_BROWSER", "chromium")
+	require(engine in ("chromium", "webkit"), "Unknown browser engine")
 	with sync_playwright() as p:
-		run_device(p.chromium, p.devices["Pixel 7"], "android-chromium")
-		# iPhone viewport/UA is emulated; this still uses Chromium, not WebKit.
-		run_device(p.chromium, p.devices["iPhone 13"], "iphone-viewport-chromium")
+		if engine == "webkit":
+			# Real WebKit rendering engine on Linux with an emulated iPhone
+			# device profile. This is not Apple's branded Safari or real iOS.
+			run_device(p.webkit, p.devices["iPhone 13"], "iphone-webkit")
+		else:
+			run_device(p.chromium, p.devices["Pixel 7"], "android-chromium")
+			run_device(p.chromium, p.devices["iPhone 13"], "iphone-viewport-chromium")
 
 
 if __name__ == "__main__":
