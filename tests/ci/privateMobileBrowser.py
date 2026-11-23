@@ -70,6 +70,7 @@ def run_device(browser_type, device, engine):
 	page.on("pageerror", lambda error: errors.append(str(error)))
 
 	try:
+		print('STAGE ' + MODE + ' ' + engine + ' anonymous-page', flush=True)
 		# Real anonymous Minerva page served by MediaWiki and ResourceLoader.
 		response = page.goto(BASE + "/index.php?title=Main_Page&useskin=minerva",
 			wait_until="domcontentloaded", timeout=45000)
@@ -80,12 +81,14 @@ def run_device(browser_type, device, engine):
 			timeout=25000
 		)
 
+		print('STAGE ' + MODE + ' ' + engine + ' api-login', flush=True)
 		login(context)
 		target = "CI mobile " + MODE + " " + engine
 		marker = "CI_BROWSER_" + MODE.upper() + "_" + engine.upper()
 		url = BASE + "/index.php?title=" + quote(
 			"Special:FormEdit/CI Mobile/" + target, safe=":/"
 		) + "&useskin=minerva"
+		print('STAGE ' + MODE + ' ' + engine + ' form-load', flush=True)
 		response = page.goto(url, wait_until="domcontentloaded", timeout=45000)
 		require(response is not None and response.status == 200,
 			"Special:FormEdit returned HTTP " + str(response.status if response else "none"))
@@ -101,6 +104,7 @@ def run_device(browser_type, device, engine):
 		require(plain.count() == 1,
 			"PageForms plain input is missing; rendered fields=" + json.dumps(fields))
 		plain.fill(marker)
+		print('STAGE ' + MODE + ' ' + engine + ' rich-editor-init', flush=True)
 
 		# The real VEForAll module must initialize, not just be registered.
 		page.wait_for_function("""() => {
@@ -129,11 +133,13 @@ def run_device(browser_type, device, engine):
 		# Touch the visual editor, using an actual mobile browser engine.
 		document = page.locator("#pfForm .ve-ce-documentNode[contenteditable='true']").first
 		document.wait_for(state="visible", timeout=30000)
+		print('STAGE ' + MODE + ' ' + engine + ' rich-editor-tap', flush=True)
 		document.tap()
 		page.keyboard.insert_text("Rich " + marker)
 
 		save = page.locator("#pfForm [name='wpSave']").first
 		require(save.count() == 1, "PageForms save action is missing")
+		print('STAGE ' + MODE + ' ' + engine + ' form-save', flush=True)
 		save.click(timeout=30000)
 		content = None
 		for _ in range(40):
