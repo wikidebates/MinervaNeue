@@ -90,9 +90,9 @@ def run_device(browser_type, device, engine):
 		login(context)
 		target = "CI mobile " + MODE + " " + engine
 		marker = "CI_BROWSER_" + MODE.upper() + "_" + engine.upper()
-		# One real keypress is sufficient to smoke-test VE model -> Parsoid -> saved wikitext.
-		# Longer typing/IME sequences require separate device-level regression tests.
-		rich_value = "X"
+		# Identical repeated keystrokes avoid the emulated first-caret positioning
+		# artifact while still requiring real VisualEditor model transactions.
+		rich_value = "XX"
 		url = BASE + "/index.php?title=" + quote(
 			"Special:FormEdit/CI Mobile/" + target, safe=":/"
 		) + "&useskin=minerva"
@@ -188,7 +188,7 @@ def run_device(browser_type, device, engine):
 		# insert_text() edits the contenteditable DOM but bypasses VisualEditor's
 		# key handlers and document transactions (contentRevision stays zero).
 		# press_sequentially emits real keydown/keypress/input/keyup events.
-		# One real keypress (not insert_text) triggers a VE document transaction.
+		# Real keydown/input events (not insert_text) must update the VE model.
 		document.press_sequentially(rich_value, delay=80)
 		page.wait_for_function("""() => {
 			const field = jQuery('#pfForm textarea.visualeditor');
