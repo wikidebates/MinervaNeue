@@ -146,7 +146,8 @@ php maintenance/run.php update --quick
 
 cat <<'WIKI' | php maintenance/run.php edit --createonly 'Template:CI Mobile'
 <includeonly><div class="ci-mobile-saved">{{{Name|}}}</div>
-<div class="ci-mobile-rich">{{{Body|}}}</div></includeonly>
+<div class="ci-mobile-rich">{{{Body|}}}</div>
+<div class="ci-mobile-rich-second">{{{Notes|}}}</div></includeonly>
 WIKI
 
 cat <<'WIKI' | php maintenance/run.php edit --createonly 'Form:CI Mobile'
@@ -159,6 +160,9 @@ cat <<'WIKI' | php maintenance/run.php edit --createonly 'Form:CI Mobile'
 |-
 ! Rich text:
 | {{{field|Body|input type=textarea|editor=visualeditor|rows=3}}}
+|-
+! Second rich text:
+| {{{field|Notes|input type=textarea|editor=visualeditor|rows=3}}}
 |}
 {{{end template}}}
 {{{standard input|save}}}
