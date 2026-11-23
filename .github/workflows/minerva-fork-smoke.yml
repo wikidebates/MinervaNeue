@@ -9,6 +9,9 @@ on:
       - integration-REL1_43-1.43.11
   workflow_dispatch:
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 permissions:
   contents: read
 
@@ -49,3 +52,26 @@ jobs:
         run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Run Minerva Jest unit regressions
         run: npm run test:unit -- --runInBand
+
+  farm-integration:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          coverage: none
+          extensions: sqlite3, pdo_sqlite, intl, mbstring, dom, xml
+          tools: composer:v2
+      - name: Validate isolated integration scripts
+        run: |
+          bash -n tests/ci/privateFarmIntegration.sh
+          php -l tests/ci/PrivateFarmMinervaTest.php
+      - name: Test the exact pinned private skin and candidate with the public farm
+        env:
+          COMPOSER_NO_INTERACTION: '1'
+        run: bash tests/ci/privateFarmIntegration.sh
