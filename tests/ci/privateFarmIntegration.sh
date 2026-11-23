@@ -165,16 +165,37 @@ cat <<'WIKI' | php maintenance/run.php edit --createonly 'Form:CI Mobile'
 </includeonly>
 WIKI
 
-python3 -m venv "$lab/playwright-env"
-"$lab/playwright-env/bin/python" -m pip install --disable-pip-version-check --no-input \
-	'playwright==1.56.0'
+# The pinned official Playwright image already contains WebKit and its
+# native dependencies. Do not repeat expensive apt installs on each CI run.
+webkit_image="mcr.microsoft.com/playwright/python:v1.56.0-noble"
 if [[ "${MINERVA_CI_BROWSER:-chromium}" == "webkit" ]]; then
-	# WebKit needs additional Linux libraries. Install these only in the
-	# dedicated WebKit workflow, never during standard Minerva PR checks.
-	"$lab/playwright-env/bin/python" -m playwright install --with-deps webkit
+	docker pull --quiet "$webkit_image"
 else
+	python3 -m venv "$lab/playwright-env"
+	"$lab/playwright-env/bin/python" -m pip install --disable-pip-version-check --no-input \
+		'playwright==1.56.0'
 	"$lab/playwright-env/bin/python" -m playwright install chromium
 fi
+
+run_mobile_browser() {
+	local mode="$1"
+	if [[ "${MINERVA_CI_BROWSER:-chromium}" == "webkit" ]]; then
+		# Only the test script is bind-mounted read-only; the browser shares
+		# the host loopback interface to reach the disposable PHP server.
+		timeout --signal=TERM --kill-after=5s 180s docker run --rm --init \
+			--network=host --security-opt=no-new-privileges --cap-drop=ALL \
+			-e GITHUB_ACTIONS=true \
+			-e GITHUB_REPOSITORY=wikidebates/MinervaNeue \
+			-e MINERVA_CI_MODE="$mode" \
+			-e MINERVA_CI_BROWSER=webkit \
+			-v "$fork/tests/ci/privateMobileBrowser.py:/tests/privateMobileBrowser.py:ro" \
+			"$webkit_image" sh -c \
+			"python -m pip install --disable-pip-version-check --no-input --no-cache-dir 'playwright==1.56.0' && python /tests/privateMobileBrowser.py"
+	else
+		timeout --signal=TERM --kill-after=5s 180s env MINERVA_CI_MODE="$mode" \
+			"$lab/playwright-env/bin/python" "$fork/tests/ci/privateMobileBrowser.py"
+	fi
+}
 
 for mode in pinned candidate; do
 	if [[ "$mode" == "pinned" ]]; then
@@ -203,8 +224,7 @@ for mode in pinned candidate; do
 		exit 1
 	fi
 	echo "Testing real mobile browsers with $mode Minerva skin."
-	if ! timeout --signal=TERM --kill-after=5s 180s env MINERVA_CI_MODE="$mode" \
-		"$lab/playwright-env/bin/python" "$fork/tests/ci/privateMobileBrowser.py"; then
+	if ! run_mobile_browser "$mode"; then
 		echo "Disposable MediaWiki HTTP log (last 100 lines):" >&2
 		tail -n 100 "$lab/http-$mode.log" >&2
 		exit 1
