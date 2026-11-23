@@ -183,6 +183,25 @@ def run_device(browser_type, device, engine):
 		print('STAGE ' + MODE + ' ' + engine + ' rich-editor-tap', flush=True)
 		document.tap()
 		page.keyboard.insert_text("Rich " + marker)
+		editor_state = page.evaluate("""() => {
+			const field = jQuery('#pfForm textarea.visualeditor');
+			const target = field.data('veForAllTarget');
+			const node = document.querySelector('#pfForm .ve-ce-documentNode[contenteditable="true"]');
+			const active = document.activeElement;
+			return {
+				fieldName: field.attr('name'),
+				domText: node ? node.innerText : null,
+				activeTag: active ? active.tagName : null,
+				activeClass: active ? String(active.className).slice(0, 200) : null,
+				pendingSync: field.hasClass('ve-for-all-waiting-for-update'),
+				pendingRequest: !!(target && target.pendingUpdatePromise),
+				contentRevision: target ? target.contentRevision : null,
+				textareaValue: String(field.val()).slice(0, 250)
+			};
+		}""")
+		print("RICH INPUT STATE " + json.dumps(editor_state), flush=True)
+		require("Rich " + marker in (editor_state["domText"] or ""),
+			"Test keyboard input did not reach the rich editor contenteditable element")
 
 		save = page.locator("#pfForm [name='wpSave']").first
 		require(save.count() == 1, "PageForms save action is missing")
