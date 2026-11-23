@@ -176,8 +176,8 @@ for mode in pinned candidate; do
 		exit 1
 	fi
 	echo "Testing real mobile browsers with $mode Minerva skin."
-	if ! MINERVA_CI_MODE="$mode" "$lab/playwright-env/bin/python" \
-		"$fork/tests/ci/privateMobileBrowser.py"; then
+	if ! timeout --signal=TERM --kill-after=5s 180s env MINERVA_CI_MODE="$mode" \
+		"$lab/playwright-env/bin/python" "$fork/tests/ci/privateMobileBrowser.py"; then
 		echo "Disposable MediaWiki HTTP log (last 100 lines):" >&2
 		tail -n 100 "$lab/http-$mode.log" >&2
 		exit 1
