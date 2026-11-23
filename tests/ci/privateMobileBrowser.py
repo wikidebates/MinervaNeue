@@ -93,7 +93,7 @@ def run_device(browser_type, device, engine):
 		page.locator("#pfForm").wait_for(state="visible", timeout=25000)
 		page.locator("#pfForm textarea.visualeditor").wait_for(state="attached", timeout=15000)
 
-		plain = page.locator("#pfForm input[name*='Name']").first
+		plain = page.locator("#pfForm textarea[name*='Name']").first
 		fields = page.locator("#pfForm").evaluate("""form =>
 			Array.from(form.querySelectorAll('input, textarea')).map(
 				x => ({name: x.name, type: x.type, id: x.id, cls: x.className})
