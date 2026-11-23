@@ -55,7 +55,7 @@ jobs:
 
   farm-integration:
     runs-on: ubuntu-24.04
-    timeout-minutes: 35
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v5
         with:
@@ -71,7 +71,8 @@ jobs:
         run: |
           bash -n tests/ci/privateFarmIntegration.sh
           php -l tests/ci/PrivateFarmMinervaTest.php
-      - name: Test the exact pinned private skin and candidate with the public farm
+          python3 -m py_compile tests/ci/privateMobileBrowser.py
+      - name: Test pinned and candidate Minerva with MediaWiki and real mobile browsers
         env:
           COMPOSER_NO_INTERACTION: '1'
         run: bash tests/ci/privateFarmIntegration.sh
