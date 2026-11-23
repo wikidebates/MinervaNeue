@@ -333,6 +333,34 @@ def run_device(browser_type, device, engine):
 			print("MOBILE VIEWPORT " + json.dumps({
 				"requested": size, "measured": geometry
 			}), flush=True)
+			if any(item["right"] > geometry["viewport"] + 5 for item in geometry["groups"]):
+				boxes = page.evaluate("""() => {
+				const selectors = [
+					'html', 'body', '#mw-content-text', '.mw-body-content',
+					'#pfForm', '#pfForm .formtable', '#pfForm td',
+					'#pfForm .ve-area-wrapper',
+					'#pfForm .ve-ui-toolbar',
+					'#pfForm .oo-ui-toolbar-bar',
+					'#pfForm .oo-ui-toolbar-tools'
+				];
+				return {
+					documentWidth: document.documentElement.scrollWidth,
+					bodyWidth: document.body.scrollWidth,
+					boxes: selectors.map(selector => {
+						const node = document.querySelector(selector);
+						if (!node) return { selector, found: false };
+						const rect = node.getBoundingClientRect();
+						const css = getComputedStyle(node);
+						return {
+							selector, left: rect.left, right: rect.right,
+							width: rect.width, scrollWidth: node.scrollWidth,
+							minWidth: css.minWidth, computedWidth: css.width,
+							overflowX: css.overflowX, display: css.display
+						};
+					})
+				};
+			}""")
+				print("NARROW LAYOUT DIAGNOSTIC " + json.dumps(boxes), flush=True)
 			require(len(geometry["groups"]) == 2 and all(
 				item["overflow"] == "auto" and
 				item["right"] <= geometry["viewport"] + 5
