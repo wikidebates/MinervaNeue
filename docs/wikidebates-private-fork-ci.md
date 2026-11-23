@@ -23,16 +23,16 @@ L'intégration utilise les commits épinglés plutôt que des mises à jour dist
 
 Après les contrôles PHP, le même job prépare des pages `Template:CI Mobile` et `Form:CI Mobile` **uniquement** dans sa base SQLite jetable. Il lance le serveur PHP à l'adresse de boucle locale `127.0.0.1:8765`, avec plusieurs workers pour que les appels Parsoid internes de VisualEditor ne se bloquent pas. Le navigateur et MediaWiki refusent de fonctionner hors de cet environnement privé de GitHub Actions.
 
-Le script `tests/ci/privateMobileBrowser.py` exerce deux moteurs de navigateur distincts, **Chromium** (profil tactile Android Pixel 7) et **WebKit** (profil tactile iPhone 13), avec des profils mobiles émulés par Playwright, et deux versions du skin (`pinned` puis `candidate`). Chaque passage vérifie :
+Le script `tests/ci/privateMobileBrowser.py` exerce deux moteurs de navigateur distincts, **Chromium** avec deux profils tactiles émulés par Playwright : Android Pixel 7 et viewport/User-Agent iPhone 13 (ce second profil **n'est pas WebKit/Safari**), et deux versions du skin (`pinned` puis `candidate`). Chaque passage vérifie :
 - le rendu anonyme réel de Minerva et les modules JS de MediaWiki ;
 - une authentification sur le seul compte fictif de la base jetable ;
 - l'ouverture d'un vrai `Special:FormEdit` ;
 - l'initialisation réelle de VEForAll, l'affichage de sa barre d'outils et son défilement horizontal à la largeur mobile ;
 - un contact tactile sur la zone d'édition, puis une soumission PageForms avec confirmation du texte enregistré via l'API du wiki **jetable**.
 
-Les navigateurs ne sont autorisés à appeler que la boucle locale. Les tests sont réalisés sur le contenu exact du fork épinglé par la ferme et sur le contenu candidat, sans toucher au site public ni à ses données. Les deux moteurs sont installés une seule fois par job ; l'installation MediaWiki/Composer et les pages de test sont mutualisées.
+Les navigateurs ne sont autorisés à appeler que la boucle locale. Les tests sont réalisés sur le contenu exact du fork épinglé par la ferme et sur le contenu candidat, sans toucher au site public ni à ses données. Chromium est installé une seule fois par job, sans installation système lourde ; l'installation MediaWiki/Composer et les pages de test sont mutualisées. Le formulaire est réellement enregistré sous SQLite, mais la validation Safari/WebKit et le clavier virtuel physique restent une étape distincte de préproduction.
 
-**Limites** : une émulation Playwright (même avec WebKit) ne prouve pas le comportement du clavier physique/virtuel d'un appareil iOS ou Android réel, ni l'absence de régressions sur des formulaires de Wikidébats avec données réelles. Une validation manuelle sur préproduction FR/EN reste pertinente ; voir [farm #83](https://github.com/wikidebates/wikidebates-mediawiki-farm/issues/83).
+**Limites** : l'émulation mobile Chromium ne prouve ni la compatibilité Safari/WebKit, ni le comportement du clavier virtuel sur un téléphone iOS ou Android réel, ni l'absence de régressions sur des formulaires de Wikidébats avec données réelles. Une validation manuelle sur préproduction FR/EN reste pertinente ; voir [farm #83](https://github.com/wikidebates/wikidebates-mediawiki-farm/issues/83).
 
 Pour consulter les résultats, ouvrir **Actions → Private Minerva fork PHP and JS regressions** dans ce dépôt privé. Aucune configuration supplémentaire n'est requise pour exécuter `workflow_dispatch` depuis la branche d'intégration.
 
