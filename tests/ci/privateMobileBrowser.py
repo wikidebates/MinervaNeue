@@ -167,7 +167,14 @@ def run_device(browser_type, device, engine):
 			print("RICH EDITOR DIAGNOSTIC " + json.dumps(state), flush=True)
 			raise
 		toolbar = page.locator("#pfForm .ve-area-wrapper .ve-ui-toolbar").first
-		require(toolbar.is_visible(), "Mobile VEForAll toolbar exists but is hidden")
+		# VEForAll hides toolbars when a different instance receives focus.
+		# With two lazy editors, explicitly touch this editor like a user
+		# before testing whether its toolbar becomes visible.
+		first_document = page.locator(
+			"#pfForm .ve-ce-documentNode[contenteditable='true']").first
+		first_document.wait_for(state="visible", timeout=15000)
+		first_document.tap()
+		toolbar.wait_for(state="visible", timeout=7000)
 		group = page.locator(
 			"#pfForm .ve-area-wrapper .ve-ui-toolbar > .oo-ui-toolbar-bar "
 			"> .oo-ui-toolbar-tools:not(.oo-ui-toolbar-after)"
