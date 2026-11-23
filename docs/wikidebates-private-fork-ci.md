@@ -30,6 +30,7 @@ Dans le workflow standard, `tests/ci/privateMobileBrowser.py` utilise **Chromium
 - l'initialisation réelle de VEForAll, l'affichage de sa barre d'outils et son défilement horizontal à la largeur mobile ;
 - un contact tactile sur la zone d'édition, puis une soumission PageForms avec confirmation du texte enregistré via l'API du wiki **jetable**.
 - l'activation de deux éditeurs VEForAll indépendants dans le **même formulaire**, la conservation du texte du premier après saisie dans le second et la sauvegarde effective des deux champs riches via l'API SQLite jetable.
+- le réajustement de **deux barres d'outils VEForAll déjà initialisées** à 320 px, puis à un format paysage simulé, et le retour au format portrait ; les contenus non enregistrés sont vérifiés après chaque changement avant sauvegarde.
 
 Les navigateurs ne sont autorisés à appeler que la boucle locale. Les tests sont réalisés sur le contenu exact du fork épinglé par la ferme et sur le contenu candidat, sans toucher au site public ni à ses données. Chromium est installé une seule fois par job, sans installation système lourde ; l'installation MediaWiki/Composer et les pages de test sont mutualisées. Le formulaire est réellement enregistré sous SQLite, mais la validation Safari/WebKit et le clavier virtuel physique restent une étape distincte de préproduction.
 
@@ -44,7 +45,7 @@ Pour ne pas pénaliser les PR qui ne touchent pas Minerva, ce workflow est lanc�
 
 Pour éviter de refaire les téléchargements `apt`, le moteur WebKit et ses dépendances sont **préinstallés** dans l'image Microsoft Playwright Python `v1.56.0-noble`. Le workflow la récupère une fois et exécute le script Playwright seul dans un conteneur avec `--network=host` (pour joindre le serveur PHP local), un montage du script **en lecture seule**, les capacités Linux supprimées et sans jeton inter-dépôts. Le contrôle Chromium standard et ses trois autres jobs restent inchangés ; aucun paquet WebKit supplémentaire n'est installé sur le runner hôte.
 
-**Limites** : WebKit sur Linux n'est **pas** Safari officiel sur iOS, et le profil iPhone de Playwright n'est **pas** un appareil physique. Les claviers virtuels, la composition IME, l'édition longue, les formulaires réels FR/EN et les interactions propres aux téléphones restent à confirmer en préproduction, voir [farm #83](https://github.com/wikidebates/wikidebates-mediawiki-farm/issues/83).
+**Limites** : la modification du viewport ne reproduit pas les capteurs d'orientation, le clavier ou le redimensionnement réel d'un téléphone. WebKit sur Linux n'est **pas** Safari officiel sur iOS, et le profil iPhone de Playwright n'est **pas** un appareil physique. Les claviers virtuels, la composition IME, l'édition longue, les formulaires réels FR/EN et les interactions propres aux téléphones restent à confirmer en préproduction, voir [farm #83](https://github.com/wikidebates/wikidebates-mediawiki-farm/issues/83).
 
 Pour consulter les résultats, ouvrir **Actions → Private Minerva fork PHP and JS regressions** dans ce dépôt privé. Aucune configuration supplémentaire n'est requise pour exécuter `workflow_dispatch` depuis la branche d'intégration.
 
