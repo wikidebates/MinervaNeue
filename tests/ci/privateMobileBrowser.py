@@ -1,0 +1,177 @@
+#!/usr/bin/env python3
+"""Real anonymous/mobile and authenticated PageForms + VEForAll smoke.
+
+The only permitted host is the loopback MediaWiki/SQLite wiki started by
+privateFarmIntegration.sh inside the disposable private GitHub Actions runner.
+"""
+import json
+import os
+import sys
+import time
+from urllib.parse import quote, urlsplit
+
+from playwright.sync_api import sync_playwright
+
+BASE = "http://127.0.0.1:8765"
+MODE = os.environ["MINERVA_CI_MODE"]
+USER = "Admin"
+PASSWORD = "Disposable-MediaWiki-Test-2026"
+
+
+def require(condition, message):
+	if not condition:
+		raise AssertionError(message)
+
+
+def local_request(route):
+	url = urlsplit(route.request.url)
+	if url.scheme in ("http", "https") and url.hostname not in ("127.0.0.1", "localhost"):
+		raise AssertionError("Unexpected non-loopback HTTP request in disposable browser test")
+	route.continue_()
+
+
+def api_json(response):
+	require(response.status == 200, "MediaWiki API returned HTTP " + str(response.status))
+	result = response.json()
+	require("error" not in result, "MediaWiki API error: " + json.dumps(result.get("error")))
+	return result
+
+
+def login(context):
+	response = context.request.get(BASE + "/api.php", params={
+		"action": "query", "meta": "tokens", "type": "login", "format": "json"
+	})
+	token = api_json(response)["query"]["tokens"]["logintoken"]
+	response = context.request.post(BASE + "/api.php", form={
+		"action": "login", "lgname": USER, "lgpassword": PASSWORD,
+		"lgtoken": token, "format": "json"
+	})
+	result = api_json(response)["login"]
+	require(result["result"] == "Success", "Disposable wiki login failed: " + json.dumps(result))
+
+
+def current_content(context, title):
+	response = context.request.get(BASE + "/api.php", params={
+		"action": "query", "prop": "revisions", "rvprop": "content",
+		"rvslots": "main", "titles": title, "format": "json", "formatversion": "2"
+	})
+	result = api_json(response)["query"]["pages"][0]
+	if "missing" in result or not result.get("revisions"):
+		return None
+	return result["revisions"][0]["slots"]["main"]["content"]
+
+
+def run_device(browser_type, device, engine):
+	browser = browser_type.launch(headless=True)
+	context = browser.new_context(**device)
+	context.route("**/*", local_request)
+	page = context.new_page()
+	errors = []
+	page.on("pageerror", lambda error: errors.append(str(error)))
+
+	try:
+		# Real anonymous Minerva page served by MediaWiki and ResourceLoader.
+		response = page.goto(BASE + "/index.php?title=Main_Page&useskin=minerva",
+			wait_until="domcontentloaded", timeout=45000)
+		require(response is not None and response.status == 200, "Anonymous page did not return 200")
+		page.locator("body.skin-minerva").wait_for(state="attached", timeout=20000)
+		page.wait_for_function(
+			"() => window.mw && mw.config && mw.config.get('skin') === 'minerva'",
+			timeout=25000
+		)
+
+		login(context)
+		target = "CI mobile " + MODE + " " + engine
+		marker = "CI_BROWSER_" + MODE.upper() + "_" + engine.upper()
+		url = BASE + "/index.php?title=" + quote(
+			"Special:FormEdit/CI Mobile/" + target, safe=":/"
+		) + "&useskin=minerva"
+		response = page.goto(url, wait_until="domcontentloaded", timeout=45000)
+		require(response is not None and response.status == 200,
+			"Special:FormEdit returned HTTP " + str(response.status if response else "none"))
+		page.locator("body.skin-minerva").wait_for(state="attached", timeout=20000)
+		page.locator("#pfForm").wait_for(state="visible", timeout=25000)
+		page.locator("#pfForm textarea.visualeditor").wait_for(state="attached", timeout=15000)
+
+		plain = page.locator("#pfForm input[name*='Name']").first
+		require(plain.count() == 1, "PageForms plain input is missing")
+		plain.fill(marker)
+
+		# The real VEForAll module must initialize, not just be registered.
+		page.wait_for_function("""() => {
+			if (!window.jQuery) return false;
+			const field = jQuery('#pfForm textarea.visualeditor');
+			return field.length === 1 && !!field.data('veForAllTarget') &&
+				!!document.querySelector('#pfForm .ve-area-wrapper .ve-ui-toolbar');
+		}""", timeout=90000)
+		toolbar = page.locator("#pfForm .ve-area-wrapper .ve-ui-toolbar").first
+		require(toolbar.is_visible(), "Mobile VEForAll toolbar exists but is hidden")
+		group = page.locator(
+			"#pfForm .ve-area-wrapper .ve-ui-toolbar > .oo-ui-toolbar-bar "
+			"> .oo-ui-toolbar-tools:not(.oo-ui-toolbar-after)"
+		).first
+		require(group.count() == 1, "Mobile toolbar tools scrollport was not rendered")
+		layout = group.evaluate("""el => ({
+			overflow: getComputedStyle(el).overflowX,
+			viewport: window.innerWidth,
+			right: el.getBoundingClientRect().right
+		})""")
+		require(layout["overflow"] == "auto",
+			"VEForAll mobile toolbar is not horizontally scrollable: " + json.dumps(layout))
+		require(layout["right"] <= layout["viewport"] + 5,
+			"VEForAll mobile toolbar overflows viewport: " + json.dumps(layout))
+
+		# Touch the visual editor, using an actual mobile browser engine.
+		document = page.locator("#pfForm .ve-ce-documentNode[contenteditable='true']").first
+		document.wait_for(state="visible", timeout=30000)
+		document.tap()
+		page.keyboard.insert_text("Rich " + marker)
+
+		save = page.locator("#pfForm [name='wpSave']").first
+		require(save.count() == 1, "PageForms save action is missing")
+		save.click(timeout=30000)
+		content = None
+		for _ in range(40):
+			content = current_content(context, target)
+			if content and marker in content:
+				break
+			time.sleep(0.5)
+		require(content is not None and marker in content,
+			"PageForms save did not persist the entered value; URL=" + page.url +
+			" content=" + repr(content)[:300])
+		require(not errors, "Browser JavaScript exception(s): " + repr(errors))
+		print(json.dumps({
+			"mode": MODE,
+			"browser": engine,
+			"engineVersion": browser.version,
+			"checks": [
+				"anonymous Minerva HTML", "actual authenticated PageForms",
+				"VEForAll initialized", "toolbar visible and scrollable",
+				"touch and rich field input", "real form save to disposable SQLite"
+			],
+			"savedTitle": target, "layout": layout,
+			"javascriptErrors": errors
+		}, ensure_ascii=False, indent="\t"), flush=True)
+	except Exception:
+		print("BROWSER FAILURE " + MODE + " " + engine +
+			" url=" + page.url + " errors=" + json.dumps(errors), file=sys.stderr)
+		print("BODY " + page.locator("body").inner_text(timeout=5000)[:700],
+			file=sys.stderr)
+		raise
+	finally:
+		context.close()
+		browser.close()
+
+
+def main():
+	require(MODE in ("pinned", "candidate"), "Unknown checkout mode")
+	require(os.environ.get("GITHUB_ACTIONS") == "true" and
+		os.environ.get("GITHUB_REPOSITORY") == "wikidebates/MinervaNeue",
+		"Not running inside the private fork GitHub Actions runner")
+	with sync_playwright() as p:
+		run_device(p.chromium, p.devices["Pixel 7"], "android-chromium")
+		run_device(p.webkit, p.devices["iPhone 13"], "iphone-webkit")
+
+
+if __name__ == "__main__":
+	main()
