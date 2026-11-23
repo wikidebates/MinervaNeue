@@ -102,8 +102,11 @@ def run_device(browser_type, device, engine):
 			"Special:FormEdit returned HTTP " + str(response.status if response else "none"))
 		page.locator("body.skin-minerva").wait_for(state="attached", timeout=20000)
 		page.locator("#pfForm").wait_for(state="visible", timeout=25000)
-		rich_field = page.locator("#pfForm textarea.visualeditor").first
+		rich_fields = page.locator("#pfForm textarea.visualeditor")
+		rich_field = rich_fields.first
 		rich_field.wait_for(state="attached", timeout=15000)
+		require(rich_fields.count() == 2,
+			"Expected two independent PageForms rich text fields")
 
 		plain = page.locator("#pfForm textarea[name*='Name']").first
 		fields = page.locator("#pfForm").evaluate("""form =>
@@ -123,7 +126,7 @@ def run_device(browser_type, device, engine):
 		try:
 			page.wait_for_function("""() => {
 				if (!window.jQuery) return false;
-				const field = jQuery('#pfForm textarea.visualeditor');
+				const field = jQuery('#pfForm textarea.visualeditor').first();
 				return field.length === 1 && !!field.data('veForAllTarget') &&
 					!!document.querySelector('#pfForm .ve-area-wrapper .ve-ui-toolbar');
 			}""", timeout=15000)
@@ -134,7 +137,7 @@ def run_device(browser_type, device, engine):
 					'ext.visualEditor.core', 'ext.visualEditor.core.mobile',
 					'ext.pageforms.main'
 				];
-				const field = window.jQuery && jQuery('#pfForm textarea.visualeditor');
+				const field = window.jQuery && jQuery('#pfForm textarea.visualeditor').first();
 				return {
 					modules: Object.fromEntries(names.map(name => [name,
 						window.mw && mw.loader ? mw.loader.getState(name) : 'no-loader'])),
@@ -188,7 +191,7 @@ def run_device(browser_type, device, engine):
 		# Mobile keyboards begin typing only once VE's surface/caret have focus.
 		# Synthetic Playwright keys otherwise precede the selection transition.
 		page.wait_for_function("""() => {
-			const target = jQuery('#pfForm textarea.visualeditor').data('veForAllTarget');
+			const target = jQuery('#pfForm textarea.visualeditor').first().data('veForAllTarget');
 			const surface = target && target.getSurface();
 			return surface && surface.getModel().getSelection() !== null;
 		}""", timeout=7000)
@@ -201,7 +204,7 @@ def run_device(browser_type, device, engine):
 		# Full keydown/keypress/input/keyup events, never direct DOM injection.
 		document.press_sequentially(rich_value, delay=100)
 		page.wait_for_function("""() => {
-			const field = jQuery('#pfForm textarea.visualeditor');
+			const field = jQuery('#pfForm textarea.visualeditor').first();
 			const target = field.data('veForAllTarget');
 			return target && target.contentRevision > 0;
 		}""", timeout=5000)
@@ -216,7 +219,7 @@ def run_device(browser_type, device, engine):
 		except PlaywrightTimeoutError:
 			pass
 		editor_state = page.evaluate("""() => {
-			const field = jQuery('#pfForm textarea.visualeditor');
+			const field = jQuery('#pfForm textarea.visualeditor').first();
 			const target = field.data('veForAllTarget');
 			const node = document.querySelector('#pfForm .ve-ce-documentNode[contenteditable="true"]');
 			const active = document.activeElement;
@@ -243,6 +246,59 @@ def run_device(browser_type, device, engine):
 			rich_value in (editor_state["domTextContent"] or ""),
 			"VisualEditor model has input, but the contenteditable DOM did not render it")
 
+		# A second editor must preserve unsaved content from the first.
+		print('STAGE ' + MODE + ' ' + engine + ' second-rich-editor', flush=True)
+		second_field = rich_fields.last
+		second_ready = page.evaluate("""() => {
+			return !!jQuery('#pfForm textarea.visualeditor').last().data('veForAllTarget');
+		}""")
+		if not second_ready:
+			second_field.scroll_into_view_if_needed(timeout=15000)
+			second_field.tap(timeout=15000)
+		page.wait_for_function("""() => {
+			const fields = jQuery('#pfForm textarea.visualeditor');
+			return fields.length === 2 &&
+				!!fields.last().data('veForAllTarget') &&
+				document.querySelectorAll('#pfForm .ve-area-wrapper .ve-ui-toolbar').length === 2;
+		}""", timeout=20000)
+		second_document = page.locator(
+			"#pfForm .ve-ce-documentNode[contenteditable='true']").last
+		second_document.wait_for(state="visible", timeout=15000)
+		second_document.tap()
+		page.wait_for_function("""() => {
+			const target = jQuery('#pfForm textarea.visualeditor').last().data('veForAllTarget');
+			const surface = target && target.getSurface();
+			return surface && surface.getModel().getSelection() !== null;
+		}""", timeout=7000)
+		page.wait_for_timeout(400)
+		if engine != "iphone-webkit":
+			second_document.press("End")
+			page.wait_for_timeout(100)
+		second_value = "yy"
+		second_document.press_sequentially(second_value, delay=100)
+		page.wait_for_function("""() => {
+			const target = jQuery('#pfForm textarea.visualeditor').last().data('veForAllTarget');
+			return target && target.contentRevision > 0;
+		}""", timeout=5000)
+		page.wait_for_function("""expected => {
+			const nodes = document.querySelectorAll(
+				'#pfForm .ve-ce-documentNode[contenteditable="true"]');
+			return nodes.length === 2 && (nodes[1].textContent || '').includes(expected);
+		}""", arg=second_value, timeout=7000)
+		models = page.evaluate("""() => {
+			const fields = jQuery('#pfForm textarea.visualeditor');
+			const targets = fields.toArray().map(node => jQuery(node).data('veForAllTarget'));
+			return {
+				independent: targets[0] !== targets[1],
+				first: targets[0].getSurface().getHtml(),
+				second: targets[1].getSurface().getHtml()
+			};
+		}""")
+		print("TWO RICH EDITORS " + json.dumps(models), flush=True)
+		require(models["independent"] and rich_value in models["first"] and
+			second_value in models["second"],
+			"Two VisualEditor instances do not preserve separate unsaved content")
+
 		save = page.locator("#pfForm [name='wpSave']").first
 		require(save.count() == 1, "PageForms save action is missing")
 		print('STAGE ' + MODE + ' ' + engine + ' form-save', flush=True)
@@ -250,12 +306,13 @@ def run_device(browser_type, device, engine):
 		content = None
 		for _ in range(40):
 			content = current_content(context, target)
-			if content and marker in content:
+			if content and all(value in content for value in (marker, rich_value, second_value)):
 				break
 			time.sleep(0.5)
-		require(content is not None and marker in content and rich_value in content,
-			"PageForms/VEForAll save did not persist both fields; URL=" + page.url +
-			" content=" + repr(content)[:300])
+		require(content is not None and
+			all(value in content for value in (marker, rich_value, second_value)),
+			"PageForms/VEForAll save did not persist all three fields; URL=" + page.url +
+			" content=" + repr(content)[:500])
 		require(not errors, "Browser JavaScript exception(s): " + repr(errors))
 		print(json.dumps({
 			"mode": MODE,
@@ -264,7 +321,7 @@ def run_device(browser_type, device, engine):
 			"checks": [
 				"anonymous Minerva HTML", "actual authenticated PageForms",
 				"VEForAll initialized", "toolbar visible and scrollable",
-				"touch and rich field input", "real form save to disposable SQLite"
+				"two independent VEForAll editors", "both rich fields saved to disposable SQLite"
 			],
 			"savedTitle": target, "layout": layout,
 			"javascriptErrors": errors
