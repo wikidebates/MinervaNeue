@@ -10,7 +10,7 @@ import sys
 import time
 from urllib.parse import quote, urlsplit
 
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import TimeoutError as PlaywrightTimeoutError, sync_playwright
 
 BASE = "http://127.0.0.1:8765"
 MODE = os.environ["MINERVA_CI_MODE"]
@@ -112,12 +112,38 @@ def run_device(browser_type, device, engine):
 		rich_field.tap(timeout=15000)
 
 		# The real VEForAll module must initialize, not just be registered.
-		page.wait_for_function("""() => {
-			if (!window.jQuery) return false;
-			const field = jQuery('#pfForm textarea.visualeditor');
-			return field.length === 1 && !!field.data('veForAllTarget') &&
-				!!document.querySelector('#pfForm .ve-area-wrapper .ve-ui-toolbar');
-		}""", timeout=30000)
+		try:
+			page.wait_for_function("""() => {
+				if (!window.jQuery) return false;
+				const field = jQuery('#pfForm textarea.visualeditor');
+				return field.length === 1 && !!field.data('veForAllTarget') &&
+					!!document.querySelector('#pfForm .ve-area-wrapper .ve-ui-toolbar');
+			}""", timeout=15000)
+		except PlaywrightTimeoutError:
+			state = page.evaluate("""() => {
+				const names = [
+					'ext.veforall.main', 'ext.veforall.core', 'ext.veforall.core.mobile',
+					'ext.visualEditor.core', 'ext.visualEditor.core.mobile',
+					'ext.pageforms.main'
+				];
+				const field = window.jQuery && jQuery('#pfForm textarea.visualeditor');
+				return {
+					modules: Object.fromEntries(names.map(name => [name,
+						window.mw && mw.loader ? mw.loader.getState(name) : 'no-loader'])),
+					hasVe: typeof window.ve !== 'undefined',
+					platform: !!(window.ve && ve.init && ve.init.mw && ve.init.mw.Platform),
+					visualEditorConfig: !!(window.mw && mw.config.get('wgVisualEditorConfig')),
+					lazy: window.mw && mw.config.get('wgVEForAllLazyPageForms'),
+					textareaCount: field && field.length,
+					pending: !!(field && field.data('veForAllPendingPromise')),
+					initializing: !!(field && field.data('veForAllInitializing')),
+					target: !!(field && field.data('veForAllTarget')),
+					toolbarCount: document.querySelectorAll('#pfForm .ve-ui-toolbar').length,
+					marks: performance.getEntriesByType('mark').map(x => x.name)
+				};
+			}""")
+			print("RICH EDITOR DIAGNOSTIC " + json.dumps(state), flush=True)
+			raise
 		toolbar = page.locator("#pfForm .ve-area-wrapper .ve-ui-toolbar").first
 		require(toolbar.is_visible(), "Mobile VEForAll toolbar exists but is hidden")
 		group = page.locator(
