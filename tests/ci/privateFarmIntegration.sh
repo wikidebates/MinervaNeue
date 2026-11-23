@@ -10,6 +10,16 @@ if [[ "${GITHUB_ACTIONS:-}" != "true" ||
 	exit 2
 fi
 
+# The standard PR workflow keeps Chromium; the dedicated optional WebKit
+# workflow selects WebKit with the same disposable MediaWiki installation.
+case "${MINERVA_CI_BROWSER:-chromium}" in
+	chromium|webkit) ;;
+	*)
+		echo "Unsupported private Minerva CI browser engine." >&2
+		exit 2
+		;;
+esac
+
 fork="$GITHUB_WORKSPACE"
 test -f "$fork/skin.json"
 test -d "$fork/.git"
@@ -158,7 +168,13 @@ WIKI
 python3 -m venv "$lab/playwright-env"
 "$lab/playwright-env/bin/python" -m pip install --disable-pip-version-check --no-input \
 	'playwright==1.56.0'
-"$lab/playwright-env/bin/python" -m playwright install chromium
+if [[ "${MINERVA_CI_BROWSER:-chromium}" == "webkit" ]]; then
+	# WebKit needs additional Linux libraries. Install these only in the
+	# dedicated WebKit workflow, never during standard Minerva PR checks.
+	"$lab/playwright-env/bin/python" -m playwright install --with-deps webkit
+else
+	"$lab/playwright-env/bin/python" -m playwright install chromium
+fi
 
 for mode in pinned candidate; do
 	if [[ "$mode" == "pinned" ]]; then
@@ -198,4 +214,4 @@ for mode in pinned candidate; do
 	server_pid=""
 done
 
-echo "Private Minerva fork: pinned/candidate PHP and Chromium mobile viewport smoke PASS."
+echo "Private Minerva fork: pinned/candidate PHP and ${MINERVA_CI_BROWSER:-chromium} mobile browser smoke PASS."
