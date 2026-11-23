@@ -205,6 +205,16 @@ def run_device(browser_type, device, engine):
 			const target = field.data('veForAllTarget');
 			return target && target.contentRevision > 0;
 		}""", timeout=5000)
+		# WebKit may update the underlying VE model before synchronizing the
+		# visible contenteditable DOM. Wait briefly, then report both signals.
+		try:
+			page.wait_for_function("""expected => {
+				const node = document.querySelector(
+					'#pfForm .ve-ce-documentNode[contenteditable="true"]');
+				return node && (node.textContent || '').includes(expected);
+			}""", arg=rich_value, timeout=4000)
+		except PlaywrightTimeoutError:
+			pass
 		editor_state = page.evaluate("""() => {
 			const field = jQuery('#pfForm textarea.visualeditor');
 			const target = field.data('veForAllTarget');
@@ -213,6 +223,8 @@ def run_device(browser_type, device, engine):
 			return {
 				fieldName: field.attr('name'),
 				domText: node ? node.innerText : null,
+				domTextContent: node ? node.textContent : null,
+				viewHtml: node ? String(node.innerHTML).slice(0, 500) : null,
 				activeTag: active ? active.tagName : null,
 				activeClass: active ? String(active.className).slice(0, 200) : null,
 				pendingSync: field.hasClass('ve-for-all-waiting-for-update'),
@@ -224,9 +236,12 @@ def run_device(browser_type, device, engine):
 			};
 		}""")
 		print("RICH INPUT STATE " + json.dumps(editor_state), flush=True)
-		require(rich_value in (editor_state["domText"] or "") and
-			editor_state["contentRevision"] > 0,
-			"Keyboard input was not applied to VisualEditor's document model")
+		require(editor_state["contentRevision"] > 0 and
+			rich_value in (editor_state["modelHtml"] or ""),
+			"Keyboard input did not update VisualEditor's document model")
+		require(rich_value in (editor_state["domText"] or "") or
+			rich_value in (editor_state["domTextContent"] or ""),
+			"VisualEditor model has input, but the contenteditable DOM did not render it")
 
 		save = page.locator("#pfForm [name='wpSave']").first
 		require(save.count() == 1, "PageForms save action is missing")
