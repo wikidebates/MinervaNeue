@@ -167,7 +167,14 @@ def run_device(browser_type, device, engine):
 			print("RICH EDITOR DIAGNOSTIC " + json.dumps(state), flush=True)
 			raise
 		toolbar = page.locator("#pfForm .ve-area-wrapper .ve-ui-toolbar").first
-		require(toolbar.is_visible(), "Mobile VEForAll toolbar exists but is hidden")
+		# VEForAll hides toolbars when a different instance receives focus.
+		# With two lazy editors, explicitly touch this editor like a user
+		# before testing whether its toolbar becomes visible.
+		first_document = page.locator(
+			"#pfForm .ve-ce-documentNode[contenteditable='true']").first
+		first_document.wait_for(state="visible", timeout=15000)
+		first_document.tap()
+		toolbar.wait_for(state="visible", timeout=7000)
 		group = page.locator(
 			"#pfForm .ve-area-wrapper .ve-ui-toolbar > .oo-ui-toolbar-bar "
 			"> .oo-ui-toolbar-tools:not(.oo-ui-toolbar-after)"
@@ -299,6 +306,83 @@ def run_device(browser_type, device, engine):
 			second_value in models["second"],
 			"Two VisualEditor instances do not preserve separate unsaved content")
 
+		# Verify responsive toolbar layout at a narrow viewport and after a
+		# portrait-to-landscape-sized resize. This does not emulate a physical
+		# device rotation or keyboard; it exercises actual browser reflow.
+		original_viewport = page.viewport_size
+		require(original_viewport is not None and
+			original_viewport["width"] < original_viewport["height"],
+			"Expected a portrait browser viewport before layout regression")
+		viewports = [
+			{"width": 320, "height": 640},
+			{"width": original_viewport["height"],
+				"height": original_viewport["width"]},
+			original_viewport
+		]
+		for size in viewports:
+			page.set_viewport_size(size)
+			page.wait_for_function(
+				"expected => Math.abs(window.innerWidth - expected) <= 3",
+				arg=size["width"], timeout=7000
+			)
+			geometry = page.evaluate("""() => {
+				const nodes = Array.from(document.querySelectorAll(
+					'#pfForm .ve-area-wrapper .ve-ui-toolbar > .oo-ui-toolbar-bar ' +
+					'> .oo-ui-toolbar-tools:not(.oo-ui-toolbar-after)'));
+				return {
+					viewport: window.innerWidth,
+					groups: nodes.map(node => ({
+						overflow: getComputedStyle(node).overflowX,
+						right: node.getBoundingClientRect().right
+					}))
+				};
+			}""")
+			print("MOBILE VIEWPORT " + json.dumps({
+				"requested": size, "measured": geometry
+			}), flush=True)
+			require(len(geometry["groups"]) == 2 and all(
+				item["overflow"] == "auto" for item in geometry["groups"]
+			), "VEForAll toolbar scrollports disappeared after viewport resize")
+			if any(item["right"] > geometry["viewport"] + 5 for item in geometry["groups"]):
+				# PageForms itself uses overflow-x:auto for narrow form tables.
+				# A toolbar may extend past the viewport but must remain reachable
+				# by scrolling that explicit ancestor, without clipping menus.
+				reach = page.evaluate("""() => {
+					const table = document.querySelector('#pfForm .formtable');
+					if (!table) return null;
+					const groups = document.querySelectorAll(
+						'#pfForm .ve-area-wrapper .ve-ui-toolbar > .oo-ui-toolbar-bar ' +
+						'> .oo-ui-toolbar-tools:not(.oo-ui-toolbar-after)');
+					const previous = table.scrollLeft;
+					const available = table.scrollWidth - table.clientWidth;
+					table.scrollLeft = table.scrollWidth;
+					const actualScroll = table.scrollLeft;
+					const rightAfterScroll = Array.from(groups).map(
+						node => node.getBoundingClientRect().right);
+					table.scrollLeft = previous;
+					return {
+						overflow: getComputedStyle(table).overflowX,
+						available, actualScroll, rightAfterScroll
+					};
+				}""")
+				print("PAGEFORMS SCROLL REACH " + json.dumps(reach), flush=True)
+				require(reach is not None and reach["overflow"] in ("auto", "scroll") and
+					reach["available"] > 0 and reach["actualScroll"] > 0 and
+					len(reach["rightAfterScroll"]) == 2 and
+					all(right <= geometry["viewport"] + 5
+						for right in reach["rightAfterScroll"]),
+					"Toolbar cannot be reached using the form table's horizontal scroll")
+		restored_models = page.evaluate("""() => {
+			return jQuery('#pfForm textarea.visualeditor').toArray().map(node => {
+				const target = jQuery(node).data('veForAllTarget');
+				return target && target.getSurface().getHtml();
+			});
+		}""")
+		require(len(restored_models) == 2 and
+			rich_value in (restored_models[0] or "") and
+			second_value in (restored_models[1] or ""),
+			"Viewport resize discarded unsaved content in a VEForAll instance")
+
 		save = page.locator("#pfForm [name='wpSave']").first
 		require(save.count() == 1, "PageForms save action is missing")
 		print('STAGE ' + MODE + ' ' + engine + ' form-save', flush=True)
@@ -321,7 +405,8 @@ def run_device(browser_type, device, engine):
 			"checks": [
 				"anonymous Minerva HTML", "actual authenticated PageForms",
 				"VEForAll initialized", "toolbar visible and scrollable",
-				"two independent VEForAll editors", "both rich fields saved to disposable SQLite"
+				"two independent VEForAll editors", "narrow/landscape toolbar reflow",
+				"both rich fields saved to disposable SQLite"
 			],
 			"savedTitle": target, "layout": layout,
 			"javascriptErrors": errors
