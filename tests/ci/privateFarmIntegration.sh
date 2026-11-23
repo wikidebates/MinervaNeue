@@ -147,7 +147,7 @@ WIKI
 python3 -m venv "$lab/playwright-env"
 "$lab/playwright-env/bin/python" -m pip install --disable-pip-version-check --no-input \
 	'playwright==1.56.0'
-"$lab/playwright-env/bin/python" -m playwright install --with-deps chromium webkit
+"$lab/playwright-env/bin/python" -m playwright install chromium webkit
 
 for mode in pinned candidate; do
 	if [[ "$mode" == "pinned" ]]; then
