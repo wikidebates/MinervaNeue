@@ -193,8 +193,11 @@ def run_device(browser_type, device, engine):
 			return surface && surface.getModel().getSelection() !== null;
 		}""", timeout=7000)
 		page.wait_for_timeout(400)
-		document.press("End")
-		page.wait_for_timeout(100)
+		# Playwright's synthetic End key is not part of an iPhone keyboard.
+		# Avoid moving WebKit's native caret with a non-mobile key.
+		if engine != "iphone-webkit":
+			document.press("End")
+			page.wait_for_timeout(100)
 		# Full keydown/keypress/input/keyup events, never direct DOM injection.
 		document.press_sequentially(rich_value, delay=100)
 		page.wait_for_function("""() => {
@@ -215,6 +218,8 @@ def run_device(browser_type, device, engine):
 				pendingSync: field.hasClass('ve-for-all-waiting-for-update'),
 				pendingRequest: !!(target && target.pendingUpdatePromise),
 				contentRevision: target ? target.contentRevision : null,
+				modelHtml: target && target.getSurface() ?
+					String(target.getSurface().getHtml()).slice(0, 500) : null,
 				textareaValue: String(field.val()).slice(0, 250)
 			};
 		}""")
