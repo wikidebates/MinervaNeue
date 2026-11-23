@@ -48,7 +48,7 @@ echo "CANDIDATE_MINERVA $(git -C "$fork" rev-parse HEAD)"
 
 # Exact gitlinks, never remote branch heads. No private repo cloned from the farm.
 git -C "$farm" -c url.https://github.com/.insteadOf=git@github.com: \
-	submodule update --init --depth 1 -- \
+	submodule update --init --recursive --depth 1 -- \
 	extensions/VisualEditor \
 	extensions/VEForAll \
 	extensions/MobileFrontend
@@ -61,6 +61,17 @@ for module in extensions/VisualEditor extensions/VEForAll extensions/MobileFront
 		exit 1
 	fi
 done
+
+# VisualEditor itself pins lib/ve as a nested Git submodule. Without it,
+# ResourceLoader can fail with RuntimeException even though HTTP returns 200.
+ve_submodule=extensions/VisualEditor/lib/ve
+ve_expected=$(git -C "$farm/extensions/VisualEditor" ls-files --stage -- lib/ve | awk '$1 == "160000" {print $2}')
+ve_actual=$(git -C "$farm/$ve_submodule" rev-parse HEAD)
+if [[ ! "$ve_expected" =~ ^[0-9a-f]{40}$ || "$ve_expected" != "$ve_actual" ]]; then
+	echo "VisualEditor nested lib/ve was not installed at the pinned commit." >&2
+	exit 1
+fi
+echo "PINNED_VISUALEDITOR_LIB_VE $ve_actual"
 
 cd "$farm"
 composer install --no-interaction --prefer-dist --no-progress
