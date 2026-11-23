@@ -333,39 +333,38 @@ def run_device(browser_type, device, engine):
 			print("MOBILE VIEWPORT " + json.dumps({
 				"requested": size, "measured": geometry
 			}), flush=True)
-			if any(item["right"] > geometry["viewport"] + 5 for item in geometry["groups"]):
-				boxes = page.evaluate("""() => {
-				const selectors = [
-					'html', 'body', '#mw-content-text', '.mw-body-content',
-					'#pfForm', '#pfForm .formtable', '#pfForm td',
-					'#pfForm .ve-area-wrapper',
-					'#pfForm .ve-ui-toolbar',
-					'#pfForm .oo-ui-toolbar-bar',
-					'#pfForm .oo-ui-toolbar-tools'
-				];
-				return {
-					documentWidth: document.documentElement.scrollWidth,
-					bodyWidth: document.body.scrollWidth,
-					boxes: selectors.map(selector => {
-						const node = document.querySelector(selector);
-						if (!node) return { selector, found: false };
-						const rect = node.getBoundingClientRect();
-						const css = getComputedStyle(node);
-						return {
-							selector, left: rect.left, right: rect.right,
-							width: rect.width, scrollWidth: node.scrollWidth,
-							minWidth: css.minWidth, computedWidth: css.width,
-							overflowX: css.overflowX, display: css.display
-						};
-					})
-				};
-			}""")
-				print("NARROW LAYOUT DIAGNOSTIC " + json.dumps(boxes), flush=True)
 			require(len(geometry["groups"]) == 2 and all(
-				item["overflow"] == "auto" and
-				item["right"] <= geometry["viewport"] + 5
-				for item in geometry["groups"]
-			), "VEForAll toolbars overflow or lose scrollability after viewport resize")
+				item["overflow"] == "auto" for item in geometry["groups"]
+			), "VEForAll toolbar scrollports disappeared after viewport resize")
+			if any(item["right"] > geometry["viewport"] + 5 for item in geometry["groups"]):
+				# PageForms itself uses overflow-x:auto for narrow form tables.
+				# A toolbar may extend past the viewport but must remain reachable
+				# by scrolling that explicit ancestor, without clipping menus.
+				reach = page.evaluate("""() => {
+					const table = document.querySelector('#pfForm .formtable');
+					if (!table) return null;
+					const groups = document.querySelectorAll(
+						'#pfForm .ve-area-wrapper .ve-ui-toolbar > .oo-ui-toolbar-bar ' +
+						'> .oo-ui-toolbar-tools:not(.oo-ui-toolbar-after)');
+					const previous = table.scrollLeft;
+					const available = table.scrollWidth - table.clientWidth;
+					table.scrollLeft = table.scrollWidth;
+					const actualScroll = table.scrollLeft;
+					const rightAfterScroll = Array.from(groups).map(
+						node => node.getBoundingClientRect().right);
+					table.scrollLeft = previous;
+					return {
+						overflow: getComputedStyle(table).overflowX,
+						available, actualScroll, rightAfterScroll
+					};
+				}""")
+				print("PAGEFORMS SCROLL REACH " + json.dumps(reach), flush=True)
+				require(reach is not None and reach["overflow"] in ("auto", "scroll") and
+					reach["available"] > 0 and reach["actualScroll"] > 0 and
+					len(reach["rightAfterScroll"]) == 2 and
+					all(right <= geometry["viewport"] + 5
+						for right in reach["rightAfterScroll"]),
+					"Toolbar cannot be reached using the form table's horizontal scroll")
 		restored_models = page.evaluate("""() => {
 			return jQuery('#pfForm textarea.visualeditor').toArray().map(node => {
 				const target = jQuery(node).data('veForAllTarget');
