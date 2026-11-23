@@ -23,7 +23,7 @@ L'intégration utilise les commits épinglés plutôt que des mises à jour dist
 
 Après les contrôles PHP, le même job prépare des pages `Template:CI Mobile` et `Form:CI Mobile` **uniquement** dans sa base SQLite jetable. Il lance le serveur PHP à l'adresse de boucle locale `127.0.0.1:8765`, avec plusieurs workers pour que les appels Parsoid internes de VisualEditor ne se bloquent pas. Le navigateur et MediaWiki refusent de fonctionner hors de cet environnement privé de GitHub Actions.
 
-Le script `tests/ci/privateMobileBrowser.py` exerce deux moteurs de navigateur distincts, **Chromium** avec deux profils tactiles émulés par Playwright : Android Pixel 7 et viewport/User-Agent iPhone 13 (ce second profil **n'est pas WebKit/Safari**), et deux versions du skin (`pinned` puis `candidate`). Chaque passage vérifie :
+Dans le workflow standard, `tests/ci/privateMobileBrowser.py` utilise **Chromium** avec deux profils tactiles émulés par Playwright : Android Pixel 7 et viewport/User-Agent iPhone 13 (ce second profil **n'est pas WebKit/Safari**). Il teste les versions du skin `pinned` puis `candidate`. Chaque passage vérifie :
 - le rendu anonyme réel de Minerva et les modules JS de MediaWiki ;
 - une authentification sur le seul compte fictif de la base jetable ;
 - l'ouverture d'un vrai `Special:FormEdit` ;
@@ -32,7 +32,18 @@ Le script `tests/ci/privateMobileBrowser.py` exerce deux moteurs de navigateur d
 
 Les navigateurs ne sont autorisés à appeler que la boucle locale. Les tests sont réalisés sur le contenu exact du fork épinglé par la ferme et sur le contenu candidat, sans toucher au site public ni à ses données. Chromium est installé une seule fois par job, sans installation système lourde ; l'installation MediaWiki/Composer et les pages de test sont mutualisées. Le formulaire est réellement enregistré sous SQLite, mais la validation Safari/WebKit et le clavier virtuel physique restent une étape distincte de préproduction.
 
-**Limites** : l'émulation mobile Chromium ne prouve ni la compatibilité Safari/WebKit, ni le comportement du clavier virtuel sur un téléphone iOS ou Android réel, ni l'absence de régressions sur des formulaires de Wikidébats avec données réelles. Une validation manuelle sur préproduction FR/EN reste pertinente ; voir [farm #83](https://github.com/wikidebates/wikidebates-mediawiki-farm/issues/83).
+## Contrôle ciblé du moteur WebKit
+
+Le workflow séparé `.github/workflows/minerva-webkit-regressions.yml` exécute le même laboratoire avec `MINERVA_CI_BROWSER=webkit`, en utilisant **le moteur WebKit Linux** et le profil tactile iPhone 13 de Playwright. Il reprend les vérifications du formulaire, de VEForAll, de l'enregistrement et de l'API locale pour le skin épinglé et le skin candidat.
+
+Pour ne pas pénaliser les PR qui ne touchent pas Minerva, ce workflow est lancé :
+- sur les PR modifiant les ressources du skin, `skin.json`, ses classes PHP, les scripts d'intégration ou le workflow lui-même ;
+- une fois par semaine, le lundi à **04 h 41 UTC**, sur la branche par défaut ;
+- manuellement via `workflow_dispatch`.
+
+Les dépendances système WebKit sont installées **uniquement** pour ce workflow. Le contrôle Chromium standard et ses trois autres jobs restent inchangés. Tout se déroule dans une installation jetable sur le runner Linux privé, avec des commits Git épinglés et sans jeton inter-dépôts.
+
+**Limites** : WebKit sur Linux n'est **pas** Safari officiel sur iOS, et le profil iPhone de Playwright n'est **pas** un appareil physique. Les claviers virtuels, la composition IME, l'édition longue, les formulaires réels FR/EN et les interactions propres aux téléphones restent à confirmer en préproduction, voir [farm #83](https://github.com/wikidebates/wikidebates-mediawiki-farm/issues/83).
 
 Pour consulter les résultats, ouvrir **Actions → Private Minerva fork PHP and JS regressions** dans ce dépôt privé. Aucune configuration supplémentaire n'est requise pour exécuter `workflow_dispatch` depuis la branche d'intégration.
 
