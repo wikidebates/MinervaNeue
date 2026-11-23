@@ -41,7 +41,7 @@ Pour ne pas pénaliser les PR qui ne touchent pas Minerva, ce workflow est lanc�
 - une fois par semaine, le lundi à **04 h 41 UTC**, sur la branche par défaut ;
 - manuellement via `workflow_dispatch`.
 
-Les dépendances système WebKit sont installées **uniquement** pour ce workflow. Le contrôle Chromium standard et ses trois autres jobs restent inchangés. Tout se déroule dans une installation jetable sur le runner Linux privé, avec des commits Git épinglés et sans jeton inter-dépôts.
+Pour éviter de refaire les téléchargements `apt`, le moteur WebKit et ses dépendances sont **préinstallés** dans l'image Microsoft Playwright Python `v1.56.0-noble`. Le workflow la récupère une fois et exécute le script Playwright seul dans un conteneur avec `--network=host` (pour joindre le serveur PHP local), un montage du script **en lecture seule**, les capacités Linux supprimées et sans jeton inter-dépôts. Le contrôle Chromium standard et ses trois autres jobs restent inchangés ; aucun paquet WebKit supplémentaire n'est installé sur le runner hôte.
 
 **Limites** : WebKit sur Linux n'est **pas** Safari officiel sur iOS, et le profil iPhone de Playwright n'est **pas** un appareil physique. Les claviers virtuels, la composition IME, l'édition longue, les formulaires réels FR/EN et les interactions propres aux téléphones restent à confirmer en préproduction, voir [farm #83](https://github.com/wikidebates/wikidebates-mediawiki-farm/issues/83).
 
