@@ -1,0 +1,81 @@
+{
+	"name": "Private farm gitlink audit",
+	"on": {
+		"workflow_dispatch": null,
+		"schedule": [
+			{
+				"cron": "47 4 * * 1"
+			}
+		],
+		"push": {
+			"branches": [
+				"integration-REL1_43-1.43.11"
+			]
+		},
+		"pull_request": {
+			"branches": [
+				"integration-REL1_43-1.43.11"
+			],
+			"paths": [
+				".github/workflows/private-farm-pin-audit.yml"
+			]
+		}
+	},
+	"permissions": {
+		"contents": "read"
+	},
+	"env": {
+		"EXPECTED_REPO": "wikidebates/MinervaNeue",
+		"TRACKED_BRANCH": "integration-REL1_43-1.43.11",
+		"FARM_PATH": "skins/MinervaNeue"
+	},
+	"jobs": {
+		"compare": {
+			"runs-on": "ubuntu-latest",
+			"timeout-minutes": 5,
+			"outputs": {
+				"base": "${{ steps.compare.outputs.base }}",
+				"head": "${{ steps.compare.outputs.head }}",
+				"category": "${{ steps.compare.outputs.category }}",
+				"fingerprint": "${{ steps.compare.outputs.fingerprint }}"
+			},
+			"steps": [
+				{
+					"id": "compare",
+					"name": "Compare public farm pin with private branch",
+					"env": {
+						"GH_TOKEN": "${{ secrets.GITHUB_TOKEN }}"
+					},
+					"run": "python3 - <<'PY'\nimport hashlib\nimport json\nimport os\nimport re\nimport subprocess\nimport urllib.parse\nimport urllib.request\n\ndef gh(path):\n\treturn json.loads(subprocess.check_output([\"gh\", \"api\", path], text=True))\n\ndef minor(path):\n\tparts = path.split(\"/\")\n\treturn parts[0] in {\".github\", \"tests\", \"test\", \"docs\", \"doc\"} or (\n\t\t\"i18n\" in parts and path.endswith(\".json\")\n\t) or parts[-1] in {\"README\", \"README.md\", \"CHANGELOG\", \"CHANGELOG.md\", \"package-lock.json\", \"AGENTS.md\"}\n\ndef classify(data):\n\tif data[\"status\"] == \"identical\":\n\t\treturn \"current\", []\n\tfiles, commits = data.get(\"files\"), data.get(\"commits\")\n\tif (data[\"status\"] != \"ahead\" or data.get(\"behind_by\") != 0\n\t\tor not isinstance(files, list) or not files or len(files) >= 300\n\t\tor not isinstance(commits, list) or data.get(\"total_commits\") != len(commits)):\n\t\treturn \"review\", []\n\truntime = sorted(\n\t\t(f[\"filename\"], f[\"sha\"], f[\"status\"], f.get(\"previous_filename\") or \"\")\n\t\tfor f in files if not minor(f[\"filename\"])\n\t\tor (f.get(\"previous_filename\") and not minor(f[\"previous_filename\"]))\n\t)\n\tif not runtime:\n\t\treturn \"maintenance\", []\n\tmarker = re.compile(r\"\\b(?:CVE-\\d{4}-\\d+|GHSA-[\\w-]+|SECURITY\\s*:|security (?:fix|patch|vulnerability))\", re.I)\n\tsecurity = any(marker.search(c[\"commit\"][\"message\"]) for c in commits)\n\treturn (\"security\" if security else \"runtime\"), runtime\n\ndef self_test():\n\td = {\"status\": \"ahead\", \"behind_by\": 0, \"total_commits\": 1,\n\t\t\"commits\": [{\"commit\": {\"message\": \"SECURITY: test\"}}],\n\t\t\"files\": [{\"filename\": \".github/workflows/a.yml\", \"sha\": \"x\", \"status\": \"added\"}]}\n\tassert classify(d)[0] == \"maintenance\"\n\td[\"files\"][0][\"filename\"] = \"includes/Foo.php\"\n\tassert classify(d)[0] == \"security\"\n\td[\"status\"] = \"diverged\"\n\tassert classify(d)[0] == \"review\"\n\nself_test()\nrepo, branch, path = (os.environ[k] for k in (\"GITHUB_REPOSITORY\", \"TRACKED_BRANCH\", \"FARM_PATH\"))\nif repo != os.environ[\"EXPECTED_REPO\"]:\n\traise SystemExit(\"Unexpected private repository\")\n# Fetch only the public gitlink. Never send the private repository token to this request.\nurl = \"https://api.github.com/repos/wikidebates/wikidebates-mediawiki-farm/contents/\" + urllib.parse.quote(path, safe=\"/\") + \"?ref=main\"\nrequest = urllib.request.Request(url, headers={\"Accept\": \"application/vnd.github+json\", \"User-Agent\": \"wikidebates-private-pin-audit\"})\nwith urllib.request.urlopen(request, timeout=20) as response:\n\tpin = json.load(response)\nexpected_urls = {f\"git@github.com:{repo}.git\".lower(), f\"https://github.com/{repo}.git\".lower()}\nif pin.get(\"path\") != path or pin.get(\"submodule_git_url\", \"\").lower() not in expected_urls:\n\traise SystemExit(\"Unexpected gitlink in public farm; review its configuration\")\nbase = pin[\"sha\"]\nhead = gh(f\"repos/{repo}/branches/{urllib.parse.quote(branch, safe='')}\")[\"commit\"][\"sha\"]\nif not all(re.fullmatch(r\"[0-9a-f]{40}\", s) for s in (base, head)):\n\traise SystemExit(\"Invalid Git SHA\")\ncategory, runtime = (\"current\", []) if base == head else classify(gh(f\"repos/{repo}/compare/{base}...{head}?per_page=100\"))\nfingerprint = hashlib.sha256(json.dumps([base, category, runtime or head], sort_keys=True).encode()).hexdigest()\nwith open(os.environ[\"GITHUB_OUTPUT\"], \"a\") as out:\n\tout.write(f\"base={base}\\nhead={head}\\ncategory={category}\\nfingerprint={fingerprint}\\n\")\nwith open(os.environ[\"GITHUB_STEP_SUMMARY\"], \"a\") as out:\n\tout.write(f\"# Audit privé du gitlink\\n\\n- Ferme : {base}\\n- Branche suivie : {head}\\n- Catégorie : {category}\\n\\nAucune modification de code, du gitlink ou de la production.\\n\")\nprint(f\"Private comparison: {category}\")\nPY"
+				}
+			]
+		},
+		"notify": {
+			"needs": "compare",
+			"if": "github.repository == 'wikidebates/MinervaNeue' && github.ref == 'refs/heads/integration-REL1_43-1.43.11' && github.event_name != 'pull_request' && contains(fromJSON('[\"runtime\",\"security\",\"review\"]'), needs.compare.outputs.category)",
+			"runs-on": "ubuntu-latest",
+			"timeout-minutes": 5,
+			"permissions": {
+				"contents": "read",
+				"issues": "write"
+			},
+			"concurrency": {
+				"group": "private-farm-pin-notifications",
+				"cancel-in-progress": false
+			},
+			"steps": [
+				{
+					"name": "Report new candidate only in this private repository",
+					"env": {
+						"GH_TOKEN": "${{ secrets.GITHUB_TOKEN }}",
+						"CATEGORY": "${{ needs.compare.outputs.category }}",
+						"BASE_SHA": "${{ needs.compare.outputs.base }}",
+						"HEAD_SHA": "${{ needs.compare.outputs.head }}",
+						"FINGERPRINT": "${{ needs.compare.outputs.fingerprint }}"
+					},
+					"run": "python3 - <<'PY'\nimport json\nimport os\nimport re\nimport subprocess\n\nrepo = os.environ[\"GITHUB_REPOSITORY\"]\nif repo != os.environ[\"EXPECTED_REPO\"]:\n\traise SystemExit(\"Unexpected private repository\")\ncategory, base, head, fp = (os.environ[k] for k in (\"CATEGORY\", \"BASE_SHA\", \"HEAD_SHA\", \"FINGERPRINT\"))\nif category not in {\"runtime\", \"security\", \"review\"}:\n\traise SystemExit(\"Unexpected notification category\")\nif not all(re.fullmatch(r\"[0-9a-f]{40}\", v) for v in (base, head)) or not re.fullmatch(r\"[0-9a-f]{64}\", fp):\n\traise SystemExit(\"Invalid notification metadata\")\nmarker = f\"<!-- private-pin-audit:{fp} -->\"\ntitle = \"Veille du sous-module dans la ferme Wikidebates\"\nbody = (\n\tf\"Catégorie : **{category}**\\n\\n\"\n\tf\"Gitlink de la ferme : `{base}`\\n\\nBranche suivie : `{head}`\\n\\n\"\n\tf\"[Rapport privé](https://github.com/{repo}/actions/runs/{os.environ['GITHUB_RUN_ID']})\\n\\n\"\n\t\"Vérifier les changements avant toute PR dans la ferme. Aucune mise à jour automatique.\\n\\n\" + marker\n)\n\ndef pages(path):\n\treturn [item for page in json.loads(subprocess.check_output(\n\t\t[\"gh\", \"api\", path, \"--paginate\", \"--slurp\"], text=True)) for item in page]\n\ndef post(path, *fields):\n\tsubprocess.run([\"gh\", \"api\", path, \"--method\", \"POST\", *fields], check=True, stdout=subprocess.DEVNULL)\n\nissues = [i for i in pages(f\"repos/{repo}/issues?state=all&per_page=100\")\n\tif \"pull_request\" not in i and i[\"title\"] == title and i[\"user\"][\"login\"] == \"github-actions[bot]\"]\nif not issues:\n\tpost(f\"repos/{repo}/issues\", \"-f\", \"title=\" + title, \"-f\", \"body=\" + body)\nelse:\n\tissue = min(issues, key=lambda i: i[\"number\"])\n\tpath = f\"repos/{repo}/issues/{issue['number']}/comments\"\n\tif marker in (issue[\"body\"] or \"\") or any(\n\t\tmarker in (c[\"body\"] or \"\") for c in pages(path + \"?per_page=100\") if c[\"user\"][\"login\"] == \"github-actions[bot]\"\n\t):\n\t\tprint(\"Candidate already reported privately.\")\n\telse:\n\t\tpost(path, \"-f\", \"body=\" + body)\nPY"
+				}
+			]
+		}
+	}
+}
