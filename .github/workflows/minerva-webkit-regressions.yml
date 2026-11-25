@@ -3,7 +3,7 @@ name: Private Minerva WebKit mobile integration
 on:
   pull_request:
     branches:
-      - integration-REL1_43-1.43.11
+      - main
     paths:
       - '.github/workflows/minerva-webkit-regressions.yml'
       - 'tests/ci/privateFarmIntegration.sh'

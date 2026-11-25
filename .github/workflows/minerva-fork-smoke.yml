@@ -3,10 +3,10 @@ name: Private Minerva fork PHP and JS regressions
 on:
   pull_request:
     branches:
-      - integration-REL1_43-1.43.11
+      - main
   push:
     branches:
-      - integration-REL1_43-1.43.11
+      - main
   workflow_dispatch:
 
 concurrency:
