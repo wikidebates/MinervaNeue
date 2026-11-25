@@ -9,12 +9,12 @@
 		],
 		"push": {
 			"branches": [
-				"integration-REL1_43-1.43.11"
+				"main"
 			]
 		},
 		"pull_request": {
 			"branches": [
-				"integration-REL1_43-1.43.11"
+				"main"
 			],
 			"paths": [
 				".github/workflows/private-farm-pin-audit.yml"
@@ -26,7 +26,7 @@
 	},
 	"env": {
 		"EXPECTED_REPO": "wikidebates/MinervaNeue",
-		"TRACKED_BRANCH": "integration-REL1_43-1.43.11",
+		"TRACKED_BRANCH": "main",
 		"FARM_PATH": "skins/MinervaNeue"
 	},
 	"jobs": {
@@ -52,7 +52,7 @@
 		},
 		"notify": {
 			"needs": "compare",
-			"if": "github.repository == 'wikidebates/MinervaNeue' && github.ref == 'refs/heads/integration-REL1_43-1.43.11' && github.event_name != 'pull_request' && contains(fromJSON('[\"runtime\",\"security\",\"review\"]'), needs.compare.outputs.category)",
+			"if": "github.repository == 'wikidebates/MinervaNeue' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && contains(fromJSON('[\"runtime\",\"security\",\"review\"]'), needs.compare.outputs.category)",
 			"runs-on": "ubuntu-latest",
 			"timeout-minutes": 5,
 			"permissions": {
