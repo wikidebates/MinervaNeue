@@ -1,0 +1,95 @@
+{
+	"name": "Private PageForms rendered CSS verification",
+	"on": {
+		"workflow_dispatch": {
+			"inputs": {
+				"farm_ref": {
+					"description": "Trusted public farm commit SHA (or main)",
+					"required": true,
+					"type": "string",
+					"default": "main"
+				}
+			}
+		},
+		"pull_request": {
+			"paths": [
+				".github/workflows/pageforms-rendered-css.yml"
+			]
+		}
+	},
+	"permissions": {
+		"contents": "read"
+	},
+	"concurrency": {
+		"group": "${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}",
+		"cancel-in-progress": true
+	},
+	"jobs": {
+		"rendered": {
+			"runs-on": "ubuntu-24.04",
+			"timeout-minutes": 30,
+			"strategy": {
+				"fail-fast": false,
+				"matrix": {
+					"browser": [
+						"chromium",
+						"firefox"
+					]
+				}
+			},
+			"steps": [
+				{
+					"uses": "actions/checkout@v5",
+					"with": {
+						"persist-credentials": false,
+						"fetch-depth": 0
+					}
+				},
+				{
+					"name": "Checkout public farm and mount its exact private Minerva gitlink",
+					"env": {
+						"FARM_REF": "${{ inputs.farm_ref || '2643cfa83c559cb2f4a17d1c307ab39efcc379c0' }}"
+					},
+					"run": "set -euo pipefail\nif [[ \"$FARM_REF\" != main && ! \"$FARM_REF\" =~ ^[0-9a-f]{40}$ ]]; then\n\techo \"Expected main or a trusted full public farm SHA\"\n\texit 2\nfi\nfarm=\"$RUNNER_TEMP/pf-farm\"\ngit init -q \"$farm\"\ngit -C \"$farm\" fetch --quiet --depth 1 https://github.com/wikidebates/wikidebates-mediawiki-farm.git \"$FARM_REF\"\ngit -C \"$farm\" checkout --quiet --detach FETCH_HEAD\npinned=$(git -C \"$farm\" ls-tree HEAD skins/MinervaNeue | awk '$1 == \"160000\" {print $3}')\ntest \"$pinned\" != \"\"\ngit cat-file -e \"$pinned^{commit}\"\ngit worktree add --quiet --detach \"$RUNNER_TEMP/pf-pinned-minerva\" \"$pinned\"\nrmdir \"$farm/skins/MinervaNeue\"\nln -s \"$RUNNER_TEMP/pf-pinned-minerva\" \"$farm/skins/MinervaNeue\"\ngit -C \"$farm\" -c 'url.https://github.com/.insteadOf=git@github.com:' submodule update --init --recursive --depth 1 -- extensions/MobileFrontend extensions/VisualEditor extensions/VEForAll\necho \"FARM $(git -C \"$farm\" rev-parse HEAD)\"\necho \"PINNED_MINERVA $(git -C \"$farm/skins/MinervaNeue\" rev-parse HEAD)\"\ntest \"$(git -C \"$farm/skins/MinervaNeue\" rev-parse HEAD)\" = \"$pinned\""
+				},
+				{
+					"uses": "shivammathur/setup-php@v2",
+					"with": {
+						"php-version": "8.4",
+						"extensions": "mbstring,intl,sqlite3,pdo_sqlite,gd,zip,curl,xml",
+						"coverage": "none",
+						"tools": "composer:v2"
+					}
+				},
+				{
+					"name": "Install browser driver",
+					"env": {
+						"PF_BROWSER": "${{ matrix.browser }}"
+					},
+					"run": "python3 -m venv \"$RUNNER_TEMP/pf-browser\"\n\"$RUNNER_TEMP/pf-browser/bin/pip\" install playwright==1.57.0\nif [[ \"$PF_BROWSER\" == firefox ]]; then\n\t\"$RUNNER_TEMP/pf-browser/bin/python\" -m playwright install --with-deps firefox\nfi"
+				},
+				{
+					"name": "Test PHP-generated multiple-instance forms with real Minerva CSS",
+					"working-directory": "${{ runner.temp }}/pf-farm",
+					"env": {
+						"PF_TEST_SKIN": "minerva",
+						"PF_BROWSER": "${{ matrix.browser }}",
+						"PF_BROWSER_PYTHON": "${{ runner.temp }}/pf-browser/bin/python",
+						"PF_ARTIFACT_DIR": "${{ runner.temp }}/pf-rendered-minerva"
+					},
+					"run": "bash extensions/PageFormsWikidebates/tests/ci/rendered-form.sh"
+				},
+				{
+					"uses": "actions/upload-artifact@v7.0.2",
+					"if": "always()",
+					"with": {
+						"name": "private-minerva-pageforms-${{ matrix.browser }}",
+						"path": "${{ runner.temp }}/pf-rendered-minerva",
+						"retention-days": 7,
+						"if-no-files-found": "warn"
+					}
+				}
+			]
+		}
+	}
+}
