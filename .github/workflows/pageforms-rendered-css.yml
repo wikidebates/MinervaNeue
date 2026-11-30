@@ -48,7 +48,7 @@
 				{
 					"name": "Checkout public farm and mount its exact private Minerva gitlink",
 					"env": {
-						"FARM_REF": "${{ inputs.farm_ref || '2643cfa83c559cb2f4a17d1c307ab39efcc379c0' }}"
+						"FARM_REF": "${{ inputs.farm_ref || 'c91e3f665b6b3094250a7f7414d15a65047e9f74' }}"
 					},
 					"run": "set -euo pipefail\nif [[ \"$FARM_REF\" != main && ! \"$FARM_REF\" =~ ^[0-9a-f]{40}$ ]]; then\n\techo \"Expected main or a trusted full public farm SHA\"\n\texit 2\nfi\nfarm=\"$RUNNER_TEMP/pf-farm\"\ngit init -q \"$farm\"\ngit -C \"$farm\" fetch --quiet --depth 1 https://github.com/wikidebates/wikidebates-mediawiki-farm.git \"$FARM_REF\"\ngit -C \"$farm\" checkout --quiet --detach FETCH_HEAD\npinned=$(git -C \"$farm\" ls-tree HEAD skins/MinervaNeue | awk '$1 == \"160000\" {print $3}')\ntest \"$pinned\" != \"\"\ngit cat-file -e \"$pinned^{commit}\"\ngit worktree add --quiet --detach \"$RUNNER_TEMP/pf-pinned-minerva\" \"$pinned\"\nrmdir \"$farm/skins/MinervaNeue\"\nln -s \"$RUNNER_TEMP/pf-pinned-minerva\" \"$farm/skins/MinervaNeue\"\ngit -C \"$farm\" -c 'url.https://github.com/.insteadOf=git@github.com:' submodule update --init --recursive --depth 1 -- extensions/MobileFrontend extensions/VisualEditor extensions/VEForAll\necho \"FARM $(git -C \"$farm\" rev-parse HEAD)\"\necho \"PINNED_MINERVA $(git -C \"$farm/skins/MinervaNeue\" rev-parse HEAD)\"\ntest \"$(git -C \"$farm/skins/MinervaNeue\" rev-parse HEAD)\" = \"$pinned\""
 				},
