@@ -1,7 +1,7 @@
 module.exports = function () {
 	const mobile = require( 'mobile.startup' );
 	const SearchOverlay = mobile.search.SearchOverlay;
-	const SearchGateway = mobile.search.SearchGateway;
+	const SearchGateway = require( './wikidebatesSearchGateway.js' )( mobile.search.SearchGateway );
 	const overlayManager = mobile.getOverlayManager();
 	// eslint-disable-next-line no-jquery/no-global-selector
 	const $searchInput = $( '#searchInput' );
