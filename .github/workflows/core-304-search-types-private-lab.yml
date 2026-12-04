@@ -1,0 +1,156 @@
+{
+	"name": "Core #304 native search types (private Minerva acceptance)",
+	"on": {
+		"pull_request": {
+			"branches": [
+				"main"
+			],
+			"paths": [
+				".github/workflows/core-304-search-types-private-lab.yml"
+			]
+		}
+	},
+	"permissions": {
+		"contents": "read"
+	},
+	"jobs": {
+		"cirrus-type-http": {
+			"runs-on": "ubuntu-24.04",
+			"timeout-minutes": 30,
+			"strategy": {
+				"fail-fast": false,
+				"matrix": {
+					"language": [
+						"fr",
+						"en"
+					],
+					"skin": [
+						"minerva"
+					]
+				}
+			},
+			"steps": [
+				{
+					"uses": "actions/checkout@v7.0.1",
+					"with": {
+						"persist-credentials": false,
+						"repository": "wikidebates/wikidebates-core",
+						"ref": "031d484505f3af488d310dc5b8b7a9df6416cdd4"
+					},
+					"name": "Checkout exact public Core candidate"
+				},
+				{
+					"uses": "shivammathur/setup-php@v2",
+					"with": {
+						"php-version": "8.4",
+						"coverage": "none",
+						"extensions": "mbstring, intl, xml, pdo_sqlite, sqlite3, curl, apcu",
+						"tools": "composer"
+					}
+				},
+				{
+					"uses": "actions/checkout@v7.0.1",
+					"with": {
+						"repository": "wikimedia/mediawiki",
+						"ref": "1.43.12",
+						"path": ".cirrus-type-lab/mediawiki",
+						"persist-credentials": false
+					}
+				},
+				{
+					"uses": "actions/checkout@v7.0.1",
+					"with": {
+						"repository": "wikimedia/mediawiki-extensions-CirrusSearch",
+						"ref": "3175dbb503462f4fb725dcf3cbaccc4ad6d3afe2",
+						"path": ".cirrus-type-lab/mediawiki/extensions/CirrusSearch",
+						"persist-credentials": false
+					}
+				},
+				{
+					"uses": "actions/checkout@v7.0.1",
+					"with": {
+						"repository": "wikimedia/mediawiki-extensions-Elastica",
+						"ref": "dc22ccac223a628226e0c6b42074b16361f2cbd5",
+						"path": ".cirrus-type-lab/mediawiki/extensions/Elastica",
+						"persist-credentials": false
+					}
+				},
+				{
+					"uses": "actions/checkout@v7.0.1",
+					"with": {
+						"repository": "wikimedia/mediawiki-extensions-AdvancedSearch",
+						"ref": "3853b91e84e0f40851c2e40c0253b4cdf18051b0",
+						"path": ".cirrus-type-lab/mediawiki/extensions/AdvancedSearch",
+						"persist-credentials": false
+					}
+				},
+				{
+					"uses": "actions/checkout@v7.0.1",
+					"with": {
+						"repository": "wikidebates/MinervaNeue",
+						"ref": "16bba70ec4c868f98bb55f9e6c3c8e1603848f30",
+						"path": ".cirrus-type-lab/mediawiki/skins/MinervaNeue",
+						"persist-credentials": false
+					},
+					"name": "Checkout exact private Farm Minerva revision within its own repository"
+				},
+				{
+					"uses": "actions/checkout@v7.0.1",
+					"with": {
+						"repository": "wikimedia/mediawiki-extensions-MobileFrontend",
+						"ref": "94c64a5191a02c72674688ea862331309cd3fe7d",
+						"path": ".cirrus-type-lab/mediawiki/extensions/MobileFrontend",
+						"persist-credentials": false
+					}
+				},
+				{
+					"uses": "actions/setup-node@v7.1.0",
+					"with": {
+						"node-version": "22",
+						"cache": "npm",
+						"cache-dependency-path": "tests/package-lock.json"
+					}
+				},
+				{
+					"name": "Install isolated PHP and browser dependencies",
+					"run": "set -euo pipefail\ncomposer install --working-dir=.cirrus-type-lab/mediawiki --no-interaction --prefer-dist --no-progress\nfor ext in Elastica CirrusSearch; do\n\tdir=\".cirrus-type-lab/mediawiki/extensions/$ext\"\n\tphp -r '$p=$argv[1]; $data=json_decode(file_get_contents($p), true, 512, JSON_THROW_ON_ERROR); unset($data[\"require-dev\"]); file_put_contents($p, json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR) . \"\\n\");' \"$dir/composer.json\"\n\tcomposer install --working-dir=\"$dir\" --no-dev --no-interaction --prefer-dist --no-progress\ndone\nnpm ci --prefix tests --ignore-scripts\nnode tests/node_modules/playwright-core/cli.js install --with-deps chromium"
+				},
+				{
+					"name": "Start private disposable Elasticsearch 7.10.2",
+					"run": "set -euo pipefail\ndocker run --detach --rm --name wd-cirrus-type-lab --label wd_lab=disposable-search --publish 127.0.0.1:9200:9200 --env discovery.type=single-node --env xpack.security.enabled=false --env 'ES_JAVA_OPTS=-Xms768m -Xmx768m' docker.elastic.co/elasticsearch/elasticsearch:7.10.2\nfor i in {1..90}; do\n\tif curl -fsS http://127.0.0.1:9200/ | grep -q '\"number\" : \"7.10.2\"'; then exit 0; fi\n\tsleep 1\ndone\ndocker logs wd-cirrus-type-lab\nexit 1"
+				},
+				{
+					"name": "Verify real index, native pagination and both search interfaces",
+					"env": {
+						"MW_INSTALL_PATH": "${{ github.workspace }}/.cirrus-type-lab/mediawiki",
+						"WD_CIRRUS_DISPOSABLE": "1",
+						"WD_CIRRUS_SCREENSHOT": "${{ runner.temp }}/wd-search-types.png",
+						"WD_TEST_LANG": "${{ matrix.language }}",
+						"WD_TEST_SKIN": "${{ matrix.skin }}"
+					},
+					"run": "bash tests/nativeSearchTypes/run.sh \"$WD_TEST_LANG\" \"$WD_TEST_SKIN\""
+				},
+				{
+					"name": "Retain browser evidence in private repository only",
+					"if": "always()",
+					"uses": "actions/upload-artifact@v7.0.2",
+					"with": {
+						"name": "cirrus-search-types-${{ matrix.language }}-${{ matrix.skin }}",
+						"path": "${{ runner.temp }}/wd-search-types.png",
+						"if-no-files-found": "ignore",
+						"retention-days": 7
+					}
+				},
+				{
+					"name": "Stop disposable Elasticsearch",
+					"if": "always()",
+					"run": "docker logs --tail 50 wd-cirrus-type-lab || true\ndocker stop wd-cirrus-type-lab || true"
+				}
+			]
+		}
+	},
+	"concurrency": {
+		"group": "${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}",
+		"cancel-in-progress": "${{ github.event_name == 'pull_request' }}"
+	}
+}
