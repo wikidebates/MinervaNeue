@@ -1,0 +1,94 @@
+{
+	"name": "Native grouped search in private Minerva browser",
+	"on": {
+		"pull_request": {
+			"branches": [
+				"main"
+			]
+		},
+		"push": {
+			"branches": [
+				"main"
+			]
+		},
+		"workflow_dispatch": {}
+	},
+	"permissions": {
+		"contents": "read"
+	},
+	"concurrency": {
+		"group": "${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}",
+		"cancel-in-progress": true
+	},
+	"jobs": {
+		"minerva-search-http": {
+			"runs-on": "ubuntu-24.04",
+			"timeout-minutes": 20,
+			"steps": [
+				{
+					"uses": "actions/checkout@v5",
+					"with": {
+						"repository": "wikimedia/mediawiki",
+						"ref": "1.43.12",
+						"path": ".native-search-lab/mediawiki",
+						"persist-credentials": false
+					}
+				},
+				{
+					"uses": "actions/checkout@v5",
+					"with": {
+						"path": ".native-search-lab/mediawiki/skins/MinervaNeue",
+						"persist-credentials": false
+					}
+				},
+				{
+					"uses": "actions/checkout@v5",
+					"with": {
+						"repository": "wikimedia/mediawiki-extensions-MobileFrontend",
+						"ref": "94c64a5191a02c72674688ea862331309cd3fe7d",
+						"path": ".native-search-lab/mediawiki/extensions/MobileFrontend",
+						"persist-credentials": false
+					}
+				},
+				{
+					"uses": "actions/checkout@v5",
+					"with": {
+						"repository": "wikidebates/wikidebates-core",
+						"ref": "a84825e67a2efeef8aaa00759654af724b72c465",
+						"path": ".native-search-lab/core",
+						"persist-credentials": false
+					}
+				},
+				{
+					"uses": "shivammathur/setup-php@v2",
+					"with": {
+						"php-version": "8.4",
+						"coverage": "none",
+						"extensions": "mbstring, intl, xml, pdo_sqlite, sqlite3, curl",
+						"tools": "composer"
+					}
+				},
+				{
+					"uses": "actions/setup-node@v5",
+					"with": {
+						"node-version": "22",
+						"cache": "npm",
+						"cache-dependency-path": ".native-search-lab/core/tests/package-lock.json"
+					}
+				},
+				{
+					"name": "Install disposable dependencies",
+					"run": "composer install --working-dir=.native-search-lab/mediawiki --no-interaction --prefer-dist --no-progress\nnpm ci --prefix .native-search-lab/core/tests --ignore-scripts\nnode .native-search-lab/core/tests/node_modules/playwright-core/cli.js install --with-deps chromium"
+				},
+				{
+					"name": "Actual HTTP API and Minerva search with feature disabled/enabled in both languages",
+					"env": {
+						"MW_INSTALL_PATH": "${{ github.workspace }}/.native-search-lab/mediawiki",
+						"WD_NATIVE_SEARCH_DISPOSABLE": "1"
+					},
+					"run": "bash .native-search-lab/core/tests/nativeSearchHttp/run.sh fr minerva\nbash .native-search-lab/core/tests/nativeSearchHttp/run.sh en minerva"
+				}
+			]
+		}
+	}
+}

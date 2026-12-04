@@ -52,6 +52,8 @@ jobs:
         run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Run Minerva Jest unit regressions
         run: npm run test:unit -- --runInBand
+      - name: Test native search adapter
+        run: node --test tests/native-search/*.test.cjs
 
   farm-integration:
     runs-on: ubuntu-24.04

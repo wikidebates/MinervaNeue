@@ -556,6 +556,7 @@
 				"Toolbar.js",
 				"mobileRedirect.js",
 				"search.js",
+				"wikidebatesSearchGateway.js",
 				"references.js",
 				"watchstar.js"
 			]
