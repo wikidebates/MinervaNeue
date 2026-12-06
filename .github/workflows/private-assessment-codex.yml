@@ -1,0 +1,122 @@
+{
+	"name": "Private Minerva assessment Codex acceptance",
+	"on": {
+		"push": {
+			"branches": [
+				"lab/assessment-codex-66ec5a9a"
+			]
+		}
+	},
+	"permissions": {
+		"contents": "read"
+	},
+	"concurrency": {
+		"group": "private-assessment-codex-${{ github.ref }}",
+		"cancel-in-progress": false
+	},
+	"jobs": {
+		"acceptance": {
+			"if": "github.repository == 'wikidebates/MinervaNeue' && github.ref == 'refs/heads/lab/assessment-codex-66ec5a9a'",
+			"runs-on": "ubuntu-24.04",
+			"timeout-minutes": 25,
+			"env": {
+				"WD_ASSESSMENT_CORE": "66ec5a9aae1b6e7a34e21d21a0ad626617c77ff6",
+				"WD_ASSESSMENT_FARM": "32bae1692f588d310399154979e13a57055463a5",
+				"WD_ASSESSMENT_MINERVA": "16bba70ec4c868f98bb55f9e6c3c8e1603848f30",
+				"WD_ASSESSMENT_MW": "688a6357a8ad1f6d7406cae1866148e9a21bf060"
+			},
+			"steps": [
+				{
+					"uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+					"with": {
+						"fetch-depth": 0,
+						"persist-credentials": false
+					}
+				},
+				{
+					"uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+					"with": {
+						"repository": "wikidebates/wikidebates-mediawiki-farm",
+						"ref": "32bae1692f588d310399154979e13a57055463a5",
+						"path": ".assessment-lab/farm",
+						"persist-credentials": false,
+						"sparse-checkout": "extensions/PageFormsWikidebates",
+						"submodules": false
+					}
+				},
+				{
+					"uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+					"with": {
+						"repository": "wikimedia/mediawiki",
+						"ref": "688a6357a8ad1f6d7406cae1866148e9a21bf060",
+						"path": ".assessment-lab/mediawiki",
+						"persist-credentials": false
+					}
+				},
+				{
+					"uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+					"with": {
+						"repository": "wikidebates/wikidebates-core",
+						"ref": "66ec5a9aae1b6e7a34e21d21a0ad626617c77ff6",
+						"path": ".assessment-lab/mediawiki/extensions/Wikidebates",
+						"persist-credentials": false
+					}
+				},
+				{
+					"uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+					"with": {
+						"repository": "wikidebates/wikidebates-mediawiki-vector",
+						"ref": "b3abe7e8786656bfb1b90ee2040465fbc7912996",
+						"path": ".assessment-lab/mediawiki/skins/Vector",
+						"persist-credentials": false
+					}
+				},
+				{
+					"uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+					"with": {
+						"repository": "wikimedia/mediawiki-extensions-MobileFrontend",
+						"ref": "94c64a5191a02c72674688ea862331309cd3fe7d",
+						"path": ".assessment-lab/mediawiki/extensions/MobileFrontend",
+						"persist-credentials": false
+					}
+				},
+				{
+					"uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+					"with": {
+						"repository": "wikimedia/mediawiki-extensions-Cite",
+						"ref": "77ddf98f9ea40e8baf57660ff5ae760831f6700a",
+						"path": ".assessment-lab/mediawiki/extensions/Cite",
+						"persist-credentials": false
+					}
+				},
+				{
+					"uses": "shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962",
+					"with": {
+						"php-version": "8.4",
+						"extensions": "mbstring, intl, xml, dom, pdo_sqlite, sqlite3, curl, gd",
+						"coverage": "none",
+						"tools": "composer"
+					}
+				},
+				{
+					"name": "Install isolated runtime dependencies",
+					"run": "composer install --working-dir=.assessment-lab/mediawiki --no-interaction --prefer-dist --no-progress\npython3 -m venv \"$RUNNER_TEMP/wda-browser\"\n\"$RUNNER_TEMP/wda-browser/bin/pip\" install --disable-pip-version-check playwright==1.51.0\nif ! command -v chromium && ! command -v google-chrome && ! command -v chromium-browser; then\n  \"$RUNNER_TEMP/wda-browser/bin/python\" -m playwright install --with-deps chromium\nfi"
+				},
+				{
+					"name": "Verify exact private fork with Core-only synthetic assessment",
+					"run": "bash -n tests/ci/privateAssessmentCodex.sh\npython3 -m py_compile tests/ci/privateAssessmentCodex.py\nbash tests/ci/privateAssessmentCodex.sh"
+				},
+				{
+					"uses": "actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02",
+					"if": "always()",
+					"with": {
+						"name": "private-minerva-assessment-fixtures",
+						"path": "${{ runner.temp }}/wda-assessment-visual/*.png",
+						"if-no-files-found": "ignore",
+						"retention-days": 7
+					}
+				}
+			]
+		}
+	}
+}
