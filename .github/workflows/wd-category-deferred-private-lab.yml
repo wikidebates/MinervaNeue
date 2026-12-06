@@ -1,0 +1,140 @@
+{
+	"name": "Private Minerva category and draft HTTP laboratory (no deployment)",
+	"on": {
+		"push": {
+			"branches": [
+				"lab/pageforms-category-deferred-20261206"
+			]
+		}
+	},
+	"permissions": {
+		"contents": "read"
+	},
+	"jobs": {
+		"lab": {
+			"if": "github.repository == 'wikidebates/MinervaNeue' && github.ref == 'refs/heads/lab/pageforms-category-deferred-20261206'",
+			"runs-on": "ubuntu-24.04",
+			"timeout-minutes": 35,
+			"steps": [
+				{
+					"uses": "actions/checkout@v7.0.1",
+					"with": {
+						"repository": "wikidebates/wikidebates-mediawiki-farm",
+						"ref": "ec44a4d3e36255678c48fbb9b61fa2936b084250",
+						"path": "lab-source",
+						"persist-credentials": false,
+						"submodules": false,
+						"sparse-checkout": "tests/wd-category-lab16"
+					}
+				},
+				{
+					"uses": "shivammathur/setup-php@v2",
+					"with": {
+						"php-version": "8.4",
+						"extensions": "mbstring,intl,dom,xml,xmlreader,sqlite3,pdo_sqlite,curl,gd,zip,mysqli",
+						"coverage": "none",
+						"tools": "composer:v2"
+					}
+				},
+				{
+					"name": "MediaWiki 1.43.12 upstream",
+					"uses": "actions/checkout@v7.0.1",
+					"with": {
+						"repository": "wikimedia/mediawiki",
+						"ref": "1.43.12",
+						"path": ".wd-category-source/mediawiki",
+						"persist-credentials": false,
+						"submodules": false
+					}
+				},
+				{
+					"name": "Pinned public PageForms fork",
+					"uses": "actions/checkout@v7.0.1",
+					"with": {
+						"repository": "wikidebates/wikidebates-mediawiki-farm",
+						"ref": "814eeb54872bdf5a0175f57a90d9ebf7ea5a455f",
+						"path": ".wd-category-source/farm",
+						"persist-credentials": false,
+						"submodules": false,
+						"sparse-checkout": "extensions/PageFormsWikidebates"
+					}
+				},
+				{
+					"name": "Pinned public Vector fork",
+					"uses": "actions/checkout@v7.0.1",
+					"with": {
+						"repository": "wikidebates/wikidebates-mediawiki-vector",
+						"ref": "b3abe7e8786656bfb1b90ee2040465fbc7912996",
+						"path": ".wd-category-source/mediawiki/skins/Vector",
+						"persist-credentials": false,
+						"submodules": false
+					}
+				},
+				{
+					"name": "Exact pinned private Minerva fork",
+					"uses": "actions/checkout@v7.0.1",
+					"with": {
+						"repository": "wikidebates/MinervaNeue",
+						"ref": "16bba70ec4c868f98bb55f9e6c3c8e1603848f30",
+						"path": ".wd-category-source/mediawiki/skins/MinervaNeue",
+						"persist-credentials": false,
+						"submodules": false
+					}
+				},
+				{
+					"name": "Exact pinned MobileFrontend",
+					"uses": "actions/checkout@v7.0.1",
+					"with": {
+						"repository": "wikimedia/mediawiki-extensions-MobileFrontend",
+						"ref": "94c64a5191a02c72674688ea862331309cd3fe7d",
+						"path": ".wd-category-source/mediawiki/extensions/MobileFrontend",
+						"persist-credentials": false,
+						"submodules": false
+					}
+				},
+				{
+					"name": "Install standalone MediaWiki dependencies without SMW",
+					"run": "composer install --working-dir=.wd-category-source/mediawiki --no-dev --no-interaction --prefer-dist --no-progress"
+				},
+				{
+					"name": "Install MariaDB binaries on disposable hosted runner",
+					"if": "matrix.backend == 'mariadb'",
+					"run": "sudo apt-get update -qq\nsudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends mariadb-server mariadb-client\nmariadbd --no-defaults --version"
+				},
+				{
+					"name": "Install browser driver for private HTTP lab",
+					"run": "python3 -m venv \"$RUNNER_TEMP/wd-category-browser\"\n\"$RUNNER_TEMP/wd-category-browser/bin/pip\" install playwright==1.57.0"
+				},
+				{
+					"name": "Run isolated CLI and actual FormEdit browser tests",
+					"run": "bash lab-source/tests/wd-category-lab16/ci-run.sh"
+				},
+				{
+					"name": "Upload bounded diagnostic reports",
+					"if": "always()",
+					"uses": "actions/upload-artifact@v7.0.2",
+					"with": {
+						"name": "wd-category-private-minerva-${{ matrix.backend }}",
+						"path": "${{ runner.temp }}/wd-category-report",
+						"if-no-files-found": "warn",
+						"retention-days": 7
+					}
+				}
+			],
+			"strategy": {
+				"fail-fast": false,
+				"matrix": {
+					"backend": [
+						"sqlite",
+						"mariadb"
+					]
+				}
+			},
+			"name": "Private Minerva mobile (${{ matrix.backend }})",
+			"env": {
+				"WD_LAB_BACKEND": "${{ matrix.backend }}",
+				"WD_LAB_SKIN": "minerva"
+			}
+		}
+	}
+}
