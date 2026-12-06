@@ -20,7 +20,7 @@
 					"uses": "actions/checkout@v7.0.1",
 					"with": {
 						"repository": "wikidebates/wikidebates-mediawiki-farm",
-						"ref": "ec44a4d3e36255678c48fbb9b61fa2936b084250",
+						"ref": "18354fea7c1ae7a8a351075bc1ce273f575689c6",
 						"path": "lab-source",
 						"persist-credentials": false,
 						"submodules": false,
