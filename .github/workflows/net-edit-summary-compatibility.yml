@@ -35,7 +35,7 @@
 					"name": "Exact public Core candidate",
 					"with": {
 						"repository": "wikidebates/wikidebates-core",
-						"ref": "67f5999101e7ee3dd7d77f312383e695ee7fe762",
+						"ref": "e3d1c90fd1c11b8ca2d50c07433872100fcf61a9",
 						"path": "candidate-core",
 						"persist-credentials": false
 					}
@@ -71,7 +71,7 @@
 					"name": "Exact candidate PageForms fork",
 					"with": {
 						"repository": "wikidebates/wikidebates-mediawiki-farm",
-						"ref": "2f8fa97fea99f9d01e1eb0cb2affdc5ba0ece86e",
+						"ref": "3a054e94f1c3d89c2deb929c91173107bf3a42d9",
 						"path": "candidate-core/.summary-lab/farm",
 						"sparse-checkout": "extensions/PageFormsWikidebates",
 						"persist-credentials": false
@@ -109,7 +109,7 @@
 				{
 					"name": "Check exact inputs and install disposable dependencies",
 					"working-directory": "candidate-core",
-					"run": "test \"$(git rev-parse HEAD)\" = '67f5999101e7ee3dd7d77f312383e695ee7fe762'\ntest \"$(git -C .summary-lab/farm rev-parse HEAD)\" = '2f8fa97fea99f9d01e1eb0cb2affdc5ba0ece86e'\ntest \"$(git -C .summary-lab/mediawiki/skins/MinervaNeue rev-parse HEAD)\" = '16bba70ec4c868f98bb55f9e6c3c8e1603848f30'\nmv .summary-lab/farm/extensions/PageFormsWikidebates .summary-lab/mediawiki/extensions/\ncomposer install --working-dir=.summary-lab/mediawiki --no-interaction --prefer-dist --no-progress\nnpm ci --prefix tests --ignore-scripts\nnode tests/node_modules/playwright-core/cli.js install --with-deps chromium"
+					"run": "test \"$(git rev-parse HEAD)\" = 'e3d1c90fd1c11b8ca2d50c07433872100fcf61a9'\ntest \"$(git -C .summary-lab/farm rev-parse HEAD)\" = '3a054e94f1c3d89c2deb929c91173107bf3a42d9'\ntest \"$(git -C .summary-lab/mediawiki/skins/MinervaNeue rev-parse HEAD)\" = '16bba70ec4c868f98bb55f9e6c3c8e1603848f30'\nmv .summary-lab/farm/extensions/PageFormsWikidebates .summary-lab/mediawiki/extensions/\ncomposer install --working-dir=.summary-lab/mediawiki --no-interaction --prefer-dist --no-progress\nnpm ci --prefix tests --ignore-scripts\nnode tests/node_modules/playwright-core/cli.js install --with-deps chromium"
 				},
 				{
 					"name": "Test rule mapping and real bilingual FormEdit publication",
