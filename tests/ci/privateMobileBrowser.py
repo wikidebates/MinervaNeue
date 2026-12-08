@@ -163,7 +163,7 @@ def run_device(browser_type, device, engine):
 		category_save = page.locator("#pfForm [name='wpSave']").first
 		print("CATEGORY BEFORE SAVE " + json.dumps(category_save.evaluate("""el => ({
 			tag: el.tagName, type: el.type, disabled: el.disabled,
-			form: !!el.form, formValid: el.form && el.form.checkValidity(),
+			form: !!el.form, formValid: el.form && Array.from(el.form.elements).every(field => !field.validity || field.validity.valid),
 			pending: !!jQuery('#pfForm').data('pfSubmissionPending')
 		})""")), flush=True)
 		category_save.tap(timeout=30000)
@@ -173,16 +173,17 @@ def run_device(browser_type, device, engine):
 			if category_content:
 				break
 			time.sleep(0.5)
-		require(category_content is not None and
+		if not (category_content is not None and
 			re.search(r"\|\s*Page\s*=\s*CI category target; two\s*(?:\||\}\})", category_content) and
-			"CI category target label" not in category_content,
-			"Canonical category title was not saved: " + repr(category_content) +
-			" form state=" + json.dumps(page.evaluate("""() => ({
-				pending: !!jQuery('#pfForm').data('pfSubmissionPending'),
-				submitted: !!jQuery('#pfForm').data('submitted'),
+			"CI category target label" not in category_content):
+			state = page.evaluate("""() => ({
+				pending: !!window.jQuery && !!jQuery('#pfForm').data('pfSubmissionPending'),
+				submitted: !!window.jQuery && !!jQuery('#pfForm').data('submitted'),
 				error: document.querySelector('#form_error_header')?.textContent || null,
 				dropdown: !!document.querySelector('.select2-container--open')
-			})""")) + " console=" + repr(console_errors[-8:]))
+			})""")
+			raise AssertionError("Canonical category title was not saved: " + repr(category_content) +
+				" form state=" + json.dumps(state) + " console=" + repr(console_errors[-8:]))
 		print("PASS deferred category catalogue, actual remote selection and exact title save", flush=True)
 
 		target = "CI mobile " + MODE + " " + engine
