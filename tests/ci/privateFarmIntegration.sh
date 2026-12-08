@@ -57,13 +57,21 @@ echo "PINNED_MINERVA $pinned"
 echo "CANDIDATE_MINERVA $(git -C "$fork" rev-parse HEAD)"
 
 # Exact gitlinks, never remote branch heads. No private repo cloned from the farm.
+# PageForms now owns the former VEForAll interfaces. Prefer the integrated
+# provider when present, as on the deployed Farm; keep old snapshots testable.
+modules=(extensions/VisualEditor extensions/MobileFrontend)
+if [[ -f "$farm/extensions/PageFormsWikidebates/veforall/resource-modules.json" ]]; then
+	provider=pageforms
+	test -f "$farm/extensions/PageFormsWikidebates/includes/PF_VisualEditorIntegration.php"
+else
+	provider=standalone
+	modules+=(extensions/VEForAll)
+fi
+echo "VISUALEDITOR_PROVIDER $provider"
 git -C "$farm" -c url.https://github.com/.insteadOf=git@github.com: \
-	submodule update --init --recursive --depth 1 -- \
-	extensions/VisualEditor \
-	extensions/VEForAll \
-	extensions/MobileFrontend
+	submodule update --init --recursive --depth 1 -- "${modules[@]}"
 
-for module in extensions/VisualEditor extensions/VEForAll extensions/MobileFrontend; do
+for module in "${modules[@]}"; do
 	expected=$(git -C "$farm" ls-files --stage -- "$module" | awk '$1 == "160000" {print $2}')
 	actual=$(git -C "$farm/$module" rev-parse HEAD)
 	if [[ -z "$expected" || "$actual" != "$expected" ]]; then
@@ -124,9 +132,11 @@ $wgDefaultSkin = 'minerva';
 wfLoadExtension( 'MobileFrontend' );
 wfLoadSkin( 'MinervaNeue' );
 wfLoadExtension( 'VisualEditor' );
-wfLoadExtension( 'VEForAll' );
-wfLoadExtension( 'PageFormsWikidebates' );
 PHP
+if [[ "$provider" == "standalone" ]]; then
+	printf "%s\n" "wfLoadExtension( 'VEForAll' );" >> "$config/LocalSettings.php"
+fi
+printf "%s\n" "wfLoadExtension( 'PageFormsWikidebates' );" >> "$config/LocalSettings.php"
 export MW_CONFIG_FILE="$config/LocalSettings.php"
 
 # Validate both the exact deployed gitlink and the candidate fork code.
