@@ -54,7 +54,7 @@
 					"uses": "actions/checkout@v5",
 					"with": {
 						"repository": "wikidebates/wikidebates-core",
-						"ref": "b48e0855017e0dc113fc9a37c04e142cf05687bb",
+						"ref": "65574b1b04140cbc693767bca1fe5e6a28af5d7b",
 						"path": ".native-search-lab/core",
 						"persist-credentials": false
 					}

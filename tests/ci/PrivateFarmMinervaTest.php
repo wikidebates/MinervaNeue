@@ -16,11 +16,24 @@ class PrivateFarmMinervaTest extends MediaWikiIntegrationTestCase {
 			'MinervaNeue',
 			'MobileFrontend',
 			'VisualEditor',
-			'VEForAll',
 			'PageForms Wikidebates',
 		] as $extension ) {
 			$this->assertTrue( $registry->isLoaded( $extension ), "$extension must be loaded" );
 		}
+		if ( $this->usesIntegratedEditorProvider() ) {
+			$this->assertFalse( $registry->isLoaded( 'VEForAll' ),
+				'The retired extension must not be loaded with the integrated provider' );
+			$this->assertTrue( PFVisualEditorIntegration::isActive() );
+		} else {
+			$this->assertTrue( $registry->isLoaded( 'VEForAll' ),
+				'Old Farm snapshots require the standalone provider' );
+		}
+	}
+
+	private function usesIntegratedEditorProvider(): bool {
+		return is_file(
+			MW_INSTALL_PATH . '/extensions/PageFormsWikidebates/veforall/resource-modules.json'
+		);
 	}
 
 	public function testMinervaSkinCanBeInstantiatedWithPinnedServices(): void {
@@ -50,8 +63,10 @@ class PrivateFarmMinervaTest extends MediaWikiIntegrationTestCase {
 		$this->assertFileExists(
 			MW_INSTALL_PATH . '/skins/MinervaNeue/skinStyles/ext.visualEditor.core.mobile.less'
 		);
+		$provider = $this->usesIntegratedEditorProvider() ?
+			'PageFormsWikidebates/veforall' : 'VEForAll';
 		$this->assertFileExists(
-			MW_INSTALL_PATH . '/extensions/VEForAll/resources/mobileToolbarFix.css'
+			MW_INSTALL_PATH . '/extensions/' . $provider . '/resources/mobileToolbarFix.css'
 		);
 		$this->assertDirectoryDoesNotExist(
 			MW_INSTALL_PATH . '/extensions/VEForAllMobileDeps'
