@@ -40,7 +40,11 @@ farm="$lab/farm"
 # No cross-repository token, elevated permission, or private-source upload is used.
 git clone --quiet --depth 1 --branch main \
 	https://github.com/wikidebates/wikidebates-mediawiki-farm.git "$farm"
+# Validation-only: freeze the exact PageForms candidate and its Core gitlink.
+git -C "$farm" fetch --quiet --depth 1 origin 3a2f4172b61882a9d70bc2b9fbed2d5e71d637d1
+git -C "$farm" checkout --quiet --detach 3a2f4172b61882a9d70bc2b9fbed2d5e71d637d1
 farm_sha=$(git -C "$farm" rev-parse HEAD)
+test "$farm_sha" = 3a2f4172b61882a9d70bc2b9fbed2d5e71d637d1
 pinned=$(git -C "$farm" ls-tree HEAD skins/MinervaNeue | awk '$1 == "160000" {print $3}')
 if [[ ! "$pinned" =~ ^[0-9a-f]{40}$ ]]; then
 	echo "The public farm does not contain a valid pinned MinervaNeue gitlink." >&2
@@ -91,6 +95,14 @@ if [[ ! "$ve_expected" =~ ^[0-9a-f]{40}$ || "$ve_expected" != "$ve_actual" ]]; t
 fi
 echo "PINNED_VISUALEDITOR_LIB_VE $ve_actual"
 
+git clone --quiet --no-checkout --depth 1 \
+	https://github.com/wikidebates/wikidebates-core.git "$farm/extensions/Wikidebates"
+git -C "$farm/extensions/Wikidebates" fetch --quiet --depth 1 origin b8cc0418d2d14326dac31218fa538e47a997b62d
+git -C "$farm/extensions/Wikidebates" checkout --quiet --detach b8cc0418d2d14326dac31218fa538e47a997b62d
+test "$(git -C "$farm/extensions/Wikidebates" rev-parse HEAD)" = b8cc0418d2d14326dac31218fa538e47a997b62d
+test "$(git -C "$farm" ls-tree HEAD extensions/Wikidebates | awk '$1 == "160000" {print $3}')" = b8cc0418d2d14326dac31218fa538e47a997b62d
+echo "CANDIDATE_CORE b8cc0418d2d14326dac31218fa538e47a997b62d"
+
 cd "$farm"
 composer install --no-interaction --prefer-dist --no-progress
 
@@ -137,6 +149,13 @@ if [[ "$provider" == "standalone" ]]; then
 	printf "%s\n" "wfLoadExtension( 'VEForAll' );" >> "$config/LocalSettings.php"
 fi
 printf "%s\n" "wfLoadExtension( 'PageFormsWikidebates' );" >> "$config/LocalSettings.php"
+cat >> "$config/LocalSettings.php" <<'PHP'
+wfLoadExtension( 'Wikidebates' );
+$wgWikidebatesReadingFragments = false;
+$wgVEForAllLazyPageForms = true;
+$wgPageFormsUseDisplayTitle = true;
+$wgRestrictDisplayTitle = false;
+PHP
 export MW_CONFIG_FILE="$config/LocalSettings.php"
 
 # Validate both the exact deployed gitlink and the candidate fork code.
@@ -173,6 +192,46 @@ cat <<'WIKI' | php maintenance/run.php edit --createonly 'Form:CI Mobile'
 |-
 ! Second rich text:
 | {{{field|Notes|input type=textarea|editor=visualeditor|rows=3}}}
+|}
+{{{end template}}}
+{{{standard input|save}}}
+</includeonly>
+WIKI
+
+# Real offscreen PageForms editor: the spacer is ordinary rendered form HTML.
+cat <<'WIKI' | php maintenance/run.php edit --createonly 'Form:CI Offscreen'
+<includeonly>
+{{{for template|CI Mobile}}}
+<div style="height: 2000px;">Offscreen editor fixture</div>
+{| class="formtable"
+! Name:
+| {{{field|Name|input type=text}}}
+|-
+! Rich text:
+| {{{field|Body|input type=textarea|editor=visualeditor|rows=3}}}
+|}
+{{{end template}}}
+{{{standard input|save}}}
+</includeonly>
+WIKI
+
+# Canonical category IDs, including a literal token delimiter and a display title.
+cat <<'WIKI' | php maintenance/run.php edit --createonly 'CI category source'
+[[Category:CI Category]]
+WIKI
+cat <<'WIKI' | php maintenance/run.php edit --createonly 'CI category target; two'
+{{DISPLAYTITLE:CI category target label}}
+[[Category:CI Category]]
+WIKI
+cat <<'WIKI' | php maintenance/run.php edit --createonly 'Template:CI Category'
+<includeonly>{{{Page|}}}</includeonly>
+WIKI
+cat <<'WIKI' | php maintenance/run.php edit --createonly 'Form:CI Category'
+<includeonly>
+{{{for template|CI Category}}}
+{| class="formtable"
+! Page:
+| {{{field|Page|input type=tokens|values from category=CI Category|max values=1|delimiter=;|existing values only|default=CI category source}}}
 |}
 {{{end template}}}
 {{{standard input|save}}}
