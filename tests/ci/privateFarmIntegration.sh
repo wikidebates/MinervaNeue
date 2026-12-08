@@ -310,7 +310,10 @@ run_mobile_browser() {
 			"$webkit_image" sh -c \
 			"python -m pip install --disable-pip-version-check --no-input --no-cache-dir 'playwright==1.56.0' && python /tests/privateMobileBrowser.py"
 	else
+		# Only the disposable Chromium runner can mutate and restore this
+		# real MobileFrontend source for the version-invalidation experiment.
 		timeout --signal=TERM --kill-after=5s 420s env MINERVA_CI_MODE="$mode" \
+			MINERVA_CI_STARTUP_SOURCE="$farm/extensions/MobileFrontend/resources/mobile.startup.exports.js" \
 			"$lab/playwright-env/bin/python" "$fork/tests/ci/privateMobileBrowser.py"
 	fi
 }
@@ -355,6 +358,8 @@ for mode in pinned candidate; do
 		tail -n 100 "$lab/http-$mode.log" >&2
 		exit 1
 	fi
+	# The content-change fixture must restore the exact tracked source.
+	git -C "$farm/extensions/MobileFrontend" diff --exit-code -- resources/mobile.startup.exports.js
 	kill -- "-$server_pid" 2>/dev/null || true
 	wait "$server_pid" 2>/dev/null || true
 	server_pid=""

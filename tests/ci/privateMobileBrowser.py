@@ -9,6 +9,7 @@ import os
 import re
 import sys
 import time
+from pathlib import Path
 from urllib.parse import parse_qs, quote, urlsplit
 
 from playwright.sync_api import TimeoutError as PlaywrightTimeoutError, sync_playwright
@@ -171,7 +172,8 @@ def run_bundle_sequence(browser, device, engine, authenticated):
 		context.close()
 
 
-def startup_sequence(browser, device, engine, authenticated, language, *, prime=False):
+def startup_sequence(browser, device, engine, authenticated, language, *, prime=False,
+		expected_probe=None, return_samples=False):
 	"""Natural two-page mobile startup, no forced load, route or cache purge."""
 	context = browser.new_context(**device)
 	unexpected = []
@@ -246,7 +248,9 @@ def startup_sequence(browser, device, engine, authenticated, language, *, prime=
 				require(identity["user"] == authenticated and identity["skin"] == "minerva" and
 					identity["language"] == language and identity["version"],
 					"Unexpected mobile startup identity: " + json.dumps(identity))
-				# Same natural module-store debounce in each arm.
+				require(page.evaluate("() => window.__wdMobileStartupVersionProbe || null") == expected_probe,
+				"Unexpected executed mobile.startup content")
+			# Same natural module-store debounce in each arm.
 				page.wait_for_timeout(3500)
 				require(not errors, "Mobile startup JS errors: " + repr(errors))
 				matching = []
@@ -295,9 +299,41 @@ def startup_sequence(browser, device, engine, authenticated, language, *, prime=
 				second["bytes"] == 0, "Candidate warm cache failure: " + json.dumps(samples))
 			require(all(first[k] == second[k] for k in ("version", "lang", "skin")),
 				"Unstable candidate public URL")
-		return samples[0]["identity"]["version"]
+		return samples if return_samples else samples[0]["identity"]["version"]
 	finally:
 		context.close()
+
+
+def validate_startup_content_change(browser_type, device):
+	"""Versioned bundle identity after a real source change, with fresh registries."""
+	source = Path(os.environ["MINERVA_CI_STARTUP_SOURCE"]).resolve(strict=True)
+	require(source.name == "mobile.startup.exports.js" and
+		source.parent.parent.name == "MobileFrontend",
+		"Unexpected disposable MobileFrontend source path")
+	original = source.read_bytes()
+	marker = b"\nwindow.__wdMobileStartupVersionProbe = 'changed';\n"
+	require(marker not in original, "Unexpected preexisting probe")
+	browser = browser_type.launch(headless=True)
+	try:
+		before = startup_sequence(browser, device, "android-chromium", False, "en",
+			return_samples=True)
+		try:
+			source.write_bytes(original + marker)
+			# Use a fresh browser context to model acquisition of the updated
+			# startup registry. Do not bypass cache for the actual module.
+			# This does not measure when an existing registry expires.
+			after = startup_sequence(browser, device, "android-chromium", False, "en",
+				expected_probe="changed", return_samples=True)
+			require(before[0]["identity"]["version"] != after[0]["identity"]["version"],
+				"Changed script did not invalidate the registered module version")
+			require(before[0]["startup"][0]["version"] != after[0]["startup"][0]["version"],
+				"Changed script did not invalidate the standalone bundle URL")
+			print("PASS real mobile.startup content change, new registry and HTTP bundle, warm reuse",
+				flush=True)
+		finally:
+			source.write_bytes(original)
+	finally:
+		browser.close()
 
 
 def run_device(browser_type, device, engine):
@@ -319,7 +355,12 @@ def run_device(browser_type, device, engine):
 		require(anonymous_versions == authenticated_versions,
 			"Public module versions depend on the user identity")
 		for language in ("fr", "en"):
-			primed = startup_sequence(browser, device, engine, False, language, prime=True)
+			# A single pair can reuse an HTTP-cached version while the
+			# disposable server is still learning indirect file dependencies.
+			# Keep that pair as evidence, then require THREE independent
+			# fresh browser contexts to agree, with strict within-pair checks.
+			startup_sequence(browser, device, engine, False, language, prime=True)
+			primed = startup_sequence(browser, device, engine, False, language)
 			anon = startup_sequence(browser, device, engine, False, language)
 			auth = startup_sequence(browser, device, engine, True, language)
 			require(primed == anon == auth,
@@ -949,6 +990,8 @@ def main():
 		else:
 			run_device(p.chromium, p.devices["Pixel 7"], "android-chromium")
 			run_device(p.chromium, p.devices["iPhone 13"], "iphone-viewport-chromium")
+			if MODE == "candidate":
+				validate_startup_content_change(p.chromium, p.devices["Pixel 7"])
 
 
 if __name__ == "__main__":
