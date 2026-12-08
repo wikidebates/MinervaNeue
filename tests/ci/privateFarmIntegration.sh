@@ -41,10 +41,10 @@ farm="$lab/farm"
 git clone --quiet --depth 1 --branch main \
 	https://github.com/wikidebates/wikidebates-mediawiki-farm.git "$farm"
 # Validation-only: freeze the exact PageForms candidate and its Core gitlink.
-git -C "$farm" fetch --quiet --depth 1 origin 3a2f4172b61882a9d70bc2b9fbed2d5e71d637d1
-git -C "$farm" checkout --quiet --detach 3a2f4172b61882a9d70bc2b9fbed2d5e71d637d1
+git -C "$farm" fetch --quiet --depth 1 origin 91a6c6d7fa925bd7fac8edf1df32e9659fa85f98
+git -C "$farm" checkout --quiet --detach 91a6c6d7fa925bd7fac8edf1df32e9659fa85f98
 farm_sha=$(git -C "$farm" rev-parse HEAD)
-test "$farm_sha" = 3a2f4172b61882a9d70bc2b9fbed2d5e71d637d1
+test "$farm_sha" = 91a6c6d7fa925bd7fac8edf1df32e9659fa85f98
 pinned=$(git -C "$farm" ls-tree HEAD skins/MinervaNeue | awk '$1 == "160000" {print $3}')
 if [[ ! "$pinned" =~ ^[0-9a-f]{40}$ ]]; then
 	echo "The public farm does not contain a valid pinned MinervaNeue gitlink." >&2
@@ -97,11 +97,11 @@ echo "PINNED_VISUALEDITOR_LIB_VE $ve_actual"
 
 git clone --quiet --no-checkout --depth 1 \
 	https://github.com/wikidebates/wikidebates-core.git "$farm/extensions/Wikidebates"
-git -C "$farm/extensions/Wikidebates" fetch --quiet --depth 1 origin b8cc0418d2d14326dac31218fa538e47a997b62d
-git -C "$farm/extensions/Wikidebates" checkout --quiet --detach b8cc0418d2d14326dac31218fa538e47a997b62d
-test "$(git -C "$farm/extensions/Wikidebates" rev-parse HEAD)" = b8cc0418d2d14326dac31218fa538e47a997b62d
-test "$(git -C "$farm" ls-tree HEAD extensions/Wikidebates | awk '$1 == "160000" {print $3}')" = b8cc0418d2d14326dac31218fa538e47a997b62d
-echo "CANDIDATE_CORE b8cc0418d2d14326dac31218fa538e47a997b62d"
+git -C "$farm/extensions/Wikidebates" fetch --quiet --depth 1 origin 3178da5b014a225db0df228e6fabd45f85e2643b
+git -C "$farm/extensions/Wikidebates" checkout --quiet --detach 3178da5b014a225db0df228e6fabd45f85e2643b
+test "$(git -C "$farm/extensions/Wikidebates" rev-parse HEAD)" = 3178da5b014a225db0df228e6fabd45f85e2643b
+test "$(git -C "$farm" ls-tree HEAD extensions/Wikidebates | awk '$1 == "160000" {print $3}')" = 3178da5b014a225db0df228e6fabd45f85e2643b
+echo "CANDIDATE_CORE 3178da5b014a225db0df228e6fabd45f85e2643b"
 
 cd "$farm"
 composer install --no-interaction --prefer-dist --no-progress
