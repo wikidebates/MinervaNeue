@@ -37,7 +37,7 @@
 					"uses": "actions/checkout@v5",
 					"with": {
 						"repository": "wikidebates/wikidebates-core",
-						"ref": "e52e72a410a9d0b55d142f2dfa507af5c045e62e",
+						"ref": "ff881907b6c445995da88a7bc9c4a774bf1c7be1",
 						"path": ".header-lab/core",
 						"persist-credentials": false
 					}
@@ -46,7 +46,7 @@
 					"uses": "actions/checkout@v5",
 					"with": {
 						"repository": "wikidebates/wikidebates-core",
-						"ref": "cda0d11aab0e528ebc0c808cf742f08097dbadb3",
+						"ref": "8d598779aa14def0d9978881ab7a476b281504d8",
 						"path": ".header-lab/tests",
 						"persist-credentials": false
 					}
@@ -97,7 +97,8 @@
 						"MW_INSTALL_PATH": "${{ github.workspace }}/.header-lab/mediawiki",
 						"WD_NATIVE_SEARCH_DISPOSABLE": "1",
 						"WD_NATIVE_EDIT_CONTROLS": "1",
-						"WD_NATIVE_HEADER_PLACEMENT": "1"
+						"WD_NATIVE_HEADER_PLACEMENT": "1",
+						"WD_NATIVE_HEADER_MENUS": "1"
 					},
 					"run": "bash .header-lab/core/tests/nativeSearchHttp/run.sh fr minerva\nbash .header-lab/core/tests/nativeSearchHttp/run.sh en minerva"
 				}

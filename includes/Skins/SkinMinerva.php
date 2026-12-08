@@ -422,6 +422,8 @@ class SkinMinerva extends SkinMustache {
 			'html-minerva-subject-link' => $this->getSubjectPage(),
 			'data-minerva-history-link' => $this->getHistoryLink( $this->getTitle() ),
 		];
+		// The final native menu arrays are available, not sidebar-cache data.
+		$data['wk-native-menu-stage'] = true;
 		return $this->wikidebatesNativeHeaderControls() ?
 			\MediaWiki\Extension\Wikidebates\NativeHeaderControls::apply( $data, $this->getOutput(), $this->getSkinName() ) :
 			$data;
