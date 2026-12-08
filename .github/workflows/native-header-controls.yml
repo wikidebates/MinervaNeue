@@ -37,7 +37,7 @@
 					"uses": "actions/checkout@v5",
 					"with": {
 						"repository": "wikidebates/wikidebates-core",
-						"ref": "3795dfc6f6223a4d05dfcaad3c80bcf5b0113e76",
+						"ref": "e52e72a410a9d0b55d142f2dfa507af5c045e62e",
 						"path": ".header-lab/core",
 						"persist-credentials": false
 					}
@@ -46,7 +46,7 @@
 					"uses": "actions/checkout@v5",
 					"with": {
 						"repository": "wikidebates/wikidebates-core",
-						"ref": "2b13c1e0dd9471a3fd681b927c35b1b8fe38c1c4",
+						"ref": "cda0d11aab0e528ebc0c808cf742f08097dbadb3",
 						"path": ".header-lab/tests",
 						"persist-credentials": false
 					}
