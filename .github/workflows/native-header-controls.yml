@@ -1,0 +1,107 @@
+{
+	"name": "Native edit control placement in actual MinervaNeue",
+	"on": {
+		"pull_request": {
+			"paths": [
+				"includes/Skins/SkinMinerva.php",
+				".github/workflows/native-header-controls.yml"
+			]
+		},
+		"workflow_dispatch": {}
+	},
+	"permissions": {
+		"contents": "read"
+	},
+	"jobs": {
+		"native-header-controls": {
+			"runs-on": "ubuntu-24.04",
+			"timeout-minutes": 20,
+			"steps": [
+				{
+					"uses": "actions/checkout@v5",
+					"with": {
+						"repository": "wikimedia/mediawiki",
+						"ref": "1.43.12",
+						"path": ".header-lab/mediawiki",
+						"persist-credentials": false
+					}
+				},
+				{
+					"uses": "actions/checkout@v5",
+					"with": {
+						"path": ".header-lab/mediawiki/skins/MinervaNeue",
+						"persist-credentials": false
+					}
+				},
+				{
+					"uses": "actions/checkout@v5",
+					"with": {
+						"repository": "wikidebates/wikidebates-core",
+						"ref": "3795dfc6f6223a4d05dfcaad3c80bcf5b0113e76",
+						"path": ".header-lab/core",
+						"persist-credentials": false
+					}
+				},
+				{
+					"uses": "actions/checkout@v5",
+					"with": {
+						"repository": "wikidebates/wikidebates-core",
+						"ref": "37cc35fbbe722183a577d0fa6a1096a4dc99b209",
+						"path": ".header-lab/tests",
+						"persist-credentials": false
+					}
+				},
+				{
+					"uses": "actions/checkout@v5",
+					"with": {
+						"repository": "wikidebates/wikidebates-mediawiki-farm",
+						"ref": "67bca99840e726cb571984d7eff911696aedb98b",
+						"path": ".header-lab/farm",
+						"sparse-checkout": "extensions/PageFormsWikidebates",
+						"persist-credentials": false
+					}
+				},
+				{
+					"uses": "actions/checkout@v5",
+					"with": {
+						"repository": "wikimedia/mediawiki-extensions-MobileFrontend",
+						"ref": "94c64a5191a02c72674688ea862331309cd3fe7d",
+						"path": ".header-lab/mediawiki/extensions/MobileFrontend",
+						"persist-credentials": false
+					}
+				},
+				{
+					"uses": "shivammathur/setup-php@v2",
+					"with": {
+						"php-version": "8.4",
+						"coverage": "none",
+						"extensions": "mbstring, intl, xml, pdo_sqlite, sqlite3, curl",
+						"tools": "composer"
+					}
+				},
+				{
+					"uses": "actions/setup-node@v5",
+					"with": {
+						"node-version": "22",
+						"cache": "npm",
+						"cache-dependency-path": ".header-lab/core/tests/package-lock.json"
+					}
+				},
+				{
+					"name": "Prepare disposable Core, test runner and actual PageForms without SMW",
+					"run": "set -euo pipefail\nmv .header-lab/farm/extensions/PageFormsWikidebates .header-lab/mediawiki/extensions/\ncp .header-lab/tests/tests/nativeSearchHttp/{run.sh,editControls.cjs} .header-lab/core/tests/nativeSearchHttp/\ncomposer install --working-dir=.header-lab/mediawiki --no-interaction --prefer-dist --no-progress\nnpm ci --prefix .header-lab/core/tests --ignore-scripts\nnode .header-lab/core/tests/node_modules/playwright-core/cli.js install --with-deps chromium"
+				},
+				{
+					"name": "Verify server-rendered header positions and H2 editing in both languages",
+					"env": {
+						"MW_INSTALL_PATH": "${{ github.workspace }}/.header-lab/mediawiki",
+						"WD_NATIVE_SEARCH_DISPOSABLE": "1",
+						"WD_NATIVE_EDIT_CONTROLS": "1",
+						"WD_NATIVE_HEADER_PLACEMENT": "1"
+					},
+					"run": "bash .header-lab/core/tests/nativeSearchHttp/run.sh fr minerva\nbash .header-lab/core/tests/nativeSearchHttp/run.sh en minerva"
+				}
+			]
+		}
+	}
+}

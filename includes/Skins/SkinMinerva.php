@@ -320,6 +320,14 @@ class SkinMinerva extends SkinMustache {
 	}
 
 	/**
+	 * Opt in only when the matching Core output adapter is installed.
+	 * The ordinary skin template and old Wikidebates client remain usable.
+	 */
+	public function wikidebatesNativeHeaderControls(): bool {
+		return class_exists( \MediaWiki\Extension\Wikidebates\NativeHeaderControls::class );
+	}
+
+	/**
 	 * @inheritDoc
 	 */
 	public function getTemplateData(): array {
@@ -354,7 +362,7 @@ class SkinMinerva extends SkinMustache {
 		$notifications = $data['data-portlets']['data-notifications']['array-items'] ?? [];
 		$associatedPages = $data['data-portlets']['data-associated-pages'] ?? [];
 
-		return $data + [
+		$data += [
 			'has-minerva-languages' => $allLanguages || $allVariants,
 			'array-minerva-banners' => $this->prepareBanners( $data['html-site-notice'] ),
 			'data-minerva-search-box' => $data['data-search-box'] + [
@@ -414,6 +422,9 @@ class SkinMinerva extends SkinMustache {
 			'html-minerva-subject-link' => $this->getSubjectPage(),
 			'data-minerva-history-link' => $this->getHistoryLink( $this->getTitle() ),
 		];
+		return $this->wikidebatesNativeHeaderControls() ?
+			\MediaWiki\Extension\Wikidebates\NativeHeaderControls::apply( $data, $this->getOutput(), $this->getSkinName() ) :
+			$data;
 	}
 
 	/**
