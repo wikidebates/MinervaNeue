@@ -88,6 +88,41 @@ def run_device(browser_type, device, engine):
 
 		print('STAGE ' + MODE + ' ' + engine + ' api-login', flush=True)
 		login(context)
+		# Use the actual Core boot and integrated provider, not a mocked
+		# ResourceLoader. The first editor is well outside the lazy margin.
+		offscreen_url = BASE + "/index.php?title=" + quote(
+			"Special:FormEdit/CI Offscreen/CI offscreen " + MODE + " " + engine, safe=":/"
+		) + "&useskin=minerva"
+		response = page.goto(offscreen_url, wait_until="domcontentloaded", timeout=45000)
+		require(response is not None and response.status == 200, "Offscreen form failed")
+		page.wait_for_function("""() => window.mw &&
+			mw.loader.getState('ext.wikidebates.boot.minerva') === 'ready' &&
+			mw.loader.getState('ext.veforall.main') === 'ready' &&
+			mw.loader.getState('ext.pageforms.main') === 'ready'""", timeout=25000)
+		offscreen = page.locator("#pfForm textarea.visualeditor").first
+		offscreen.wait_for(state="attached", timeout=15000)
+		page.wait_for_function("""() => {
+			const el = document.querySelector('#pfForm textarea.visualeditor');
+			return el && el.getBoundingClientRect().top > innerHeight + 240;
+		}""", timeout=15000)
+		# Allow the initial observer/boot callbacks to run, without scrolling.
+		page.wait_for_timeout(500)
+		state = page.evaluate("""() => ({
+			lazy: mw.config.get('wgVEForAllLazyPageForms'),
+			core: mw.loader.getState('ext.visualEditor.core'),
+			article: mw.loader.getState('ext.visualEditor.mobileArticleTarget'),
+			target: !!jQuery('#pfForm textarea.visualeditor').first().data('veForAllTarget')
+		})""")
+		require(state == {"lazy": True, "core": "registered", "article": "registered", "target": False},
+			"Offscreen editor unexpectedly initialized: " + json.dumps(state))
+		offscreen.scroll_into_view_if_needed(timeout=15000)
+		offscreen.tap(timeout=15000)
+		page.wait_for_function("""() => !!jQuery('#pfForm textarea.visualeditor').first()
+			.data('veForAllTarget') && typeof ve.ui.MobileWindowManager === 'function' &&
+			!!document.querySelector('#pfForm .ve-ui-toolbar')""", timeout=20000)
+		require(page.evaluate("() => mw.loader.getState('ext.visualEditor.mobileArticleTarget')") == "registered",
+			"Embedded editor should not need article target")
+		print("PASS real offscreen mobile VE deferral and on-demand toolbar", flush=True)
 		target = "CI mobile " + MODE + " " + engine
 		marker = "CI_BROWSER_" + MODE.upper() + "_" + engine.upper()
 		# Lowercase avoids synthetic Shift-modifier differences across engines,
