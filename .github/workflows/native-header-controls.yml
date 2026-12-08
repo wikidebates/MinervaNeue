@@ -37,7 +37,7 @@
 					"uses": "actions/checkout@v5",
 					"with": {
 						"repository": "wikidebates/wikidebates-core",
-						"ref": "bdd85978ad12e0b2c35c20b770cac7fbdbe495c5",
+						"ref": "94eb52dd6dd050c8c6f68cb912b2797a6f8997ea",
 						"path": ".header-lab/core",
 						"persist-credentials": false
 					}
@@ -45,17 +45,8 @@
 				{
 					"uses": "actions/checkout@v5",
 					"with": {
-						"repository": "wikidebates/wikidebates-core",
-						"ref": "8e9fb5914ea84d788d071e7ac1e76aba163d2d67",
-						"path": ".header-lab/tests",
-						"persist-credentials": false
-					}
-				},
-				{
-					"uses": "actions/checkout@v5",
-					"with": {
 						"repository": "wikidebates/wikidebates-mediawiki-farm",
-						"ref": "67bca99840e726cb571984d7eff911696aedb98b",
+						"ref": "35c20dfce69cbb9fc324f21b3b610c5139b45dc7",
 						"path": ".header-lab/farm",
 						"sparse-checkout": "extensions/PageFormsWikidebates",
 						"persist-credentials": false
@@ -88,8 +79,8 @@
 					}
 				},
 				{
-					"name": "Prepare disposable Core, test runner and actual PageForms without SMW",
-					"run": "set -euo pipefail\nmv .header-lab/farm/extensions/PageFormsWikidebates .header-lab/mediawiki/extensions/\ncp .header-lab/tests/tests/nativeSearchHttp/{run.sh,editControls.cjs} .header-lab/core/tests/nativeSearchHttp/\ncomposer install --working-dir=.header-lab/mediawiki --no-interaction --prefer-dist --no-progress\nnpm ci --prefix .header-lab/core/tests --ignore-scripts\nnode .header-lab/core/tests/node_modules/playwright-core/cli.js install --with-deps chromium"
+					"name": "Prepare exact Core and PageForms candidates without SMW",
+					"run": "set -euo pipefail\nbash -n .header-lab/core/tests/nativeSearchHttp/run.sh\nnode --check .header-lab/core/tests/nativeSearchHttp/editControls.cjs\nmv .header-lab/farm/extensions/PageFormsWikidebates .header-lab/mediawiki/extensions/\ncomposer install --working-dir=.header-lab/mediawiki --no-interaction --prefer-dist --no-progress\nnpm ci --prefix .header-lab/core/tests --ignore-scripts\nnode .header-lab/core/tests/node_modules/playwright-core/cli.js install --with-deps chromium"
 				},
 				{
 					"name": "Verify server-rendered header positions and H2 editing in both languages",
