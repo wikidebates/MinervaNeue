@@ -16,7 +16,7 @@
 	},
 	"env": {
 		"EXPECTED_MINERVA": "16bba70ec4c868f98bb55f9e6c3c8e1603848f30",
-		"EXPECTED_FARM": "b7fd660b93f4d0ad160af9bb3c93bd07866d2088",
+		"EXPECTED_FARM": "cafa000c5315dc1665677bb5821b8600ca0191bf",
 		"EXPECTED_CORE": "4498f88bb472ff3c02262a9e6b44471cabea4ab5"
 	},
 	"jobs": {
@@ -54,7 +54,7 @@
 				},
 				{
 					"name": "Prepare exact paired runtime without private deployment credentials",
-					"run": "set -euo pipefail\nexport GIT_TERMINAL_PROMPT=0\ncheckout_exact() {\n\tlocal path=\"$1\" url=\"$2\" sha=\"$3\"\n\t[[ \"$sha\" =~ ^[0-9a-f]{40}$ ]]\n\tgit init --quiet \"$path\"\n\tgit -C \"$path\" fetch --no-tags --depth=1 \"$url\" \"$sha\"\n\tgit -C \"$path\" checkout --quiet --detach FETCH_HEAD\n\ttest \"$(git -C \"$path\" rev-parse HEAD)\" = \"$sha\"\n\tprintf '%s: %s\\n' \"$path\" \"$sha\"\n}\ntest \"$(git -C private-minerva rev-parse HEAD)\" = \"$EXPECTED_MINERVA\"\ncheckout_exact farm https://github.com/wikidebates/wikidebates-mediawiki-farm.git \"$EXPECTED_FARM\"\ncd farm\ntest \"$(git ls-tree HEAD skins/MinervaNeue | awk '{print $3}')\" = \"$EXPECTED_MINERVA\"\nrmdir skins/MinervaNeue\nmv ../private-minerva skins/MinervaNeue\ncheckout_exact skins/Vector https://github.com/wikidebates/wikidebates-mediawiki-vector.git \"$(git ls-tree HEAD skins/Vector | awk '{print $3}')\"\ncheckout_exact extensions/MobileFrontend https://github.com/wikimedia/mediawiki-extensions-MobileFrontend.git \"$(git ls-tree HEAD extensions/MobileFrontend | awk '{print $3}')\"\ntest \"$(cat tests/ci/reviewed-graph-html-core.txt)\" = \"$EXPECTED_CORE\"\ncheckout_exact extensions/Wikidebates https://github.com/wikidebates/wikidebates-core.git \"$EXPECTED_CORE\"\ntest \"$(git -C skins/MinervaNeue rev-parse HEAD)\" = \"$EXPECTED_MINERVA\"\nprintf 'Exact private Minerva: %s\\n' \"$EXPECTED_MINERVA\""
+					"run": "set -euo pipefail\nexport GIT_TERMINAL_PROMPT=0\ncheckout_exact() {\n\tlocal path=\"$1\" url=\"$2\" sha=\"$3\"\n\t[[ \"$sha\" =~ ^[0-9a-f]{40}$ ]]\n\tgit init --quiet \"$path\"\n\tgit -C \"$path\" fetch --no-tags --depth=1 \"$url\" \"$sha\"\n\tgit -C \"$path\" checkout --quiet --detach FETCH_HEAD\n\ttest \"$(git -C \"$path\" rev-parse HEAD)\" = \"$sha\"\n\tprintf '%s: %s\\n' \"$path\" \"$sha\"\n}\ntest \"$(git -C private-minerva rev-parse HEAD)\" = \"$EXPECTED_MINERVA\"\ncheckout_exact farm https://github.com/wikidebates/wikidebates-mediawiki-farm.git \"$EXPECTED_FARM\"\ncd farm\ntest \"$(git ls-tree HEAD skins/MinervaNeue | awk '{print $3}')\" = \"$EXPECTED_MINERVA\"\nrmdir skins/MinervaNeue\nmv ../private-minerva skins/MinervaNeue\ncheckout_exact skins/Vector https://github.com/wikidebates/wikidebates-mediawiki-vector.git \"$(git ls-tree HEAD skins/Vector | awk '{print $3}')\"\ncheckout_exact extensions/MobileFrontend https://github.com/wikimedia/mediawiki-extensions-MobileFrontend.git \"$(git ls-tree HEAD extensions/MobileFrontend | awk '{print $3}')\"\ntest \"$(git ls-tree HEAD extensions/Wikidebates | awk '{print $3}')\" = \"$EXPECTED_CORE\"\ncheckout_exact extensions/Wikidebates https://github.com/wikidebates/wikidebates-core.git \"$EXPECTED_CORE\"\ntest \"$(git -C skins/MinervaNeue rev-parse HEAD)\" = \"$EXPECTED_MINERVA\"\nprintf 'Exact private Minerva: %s\\n' \"$EXPECTED_MINERVA\""
 				},
 				{
 					"name": "Install exact farm Composer dependencies",
