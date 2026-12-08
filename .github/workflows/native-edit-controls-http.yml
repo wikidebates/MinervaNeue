@@ -50,7 +50,7 @@
 					"uses": "actions/checkout@v5",
 					"with": {
 						"repository": "wikidebates/wikidebates-core",
-						"ref": "09dfd32af7fb049416bfd6e77394abdfd08ad5fc",
+						"ref": "6c09cf1ee48f4ef939461edcf45cd6f5cc151a93",
 						"path": ".native-search-lab/core",
 						"persist-credentials": false
 					}
@@ -73,8 +73,19 @@
 					}
 				},
 				{
+					"name": "Exact farm PageForms fork (no SMW)",
+					"uses": "actions/checkout@v5",
+					"with": {
+						"repository": "wikidebates/wikidebates-mediawiki-farm",
+						"ref": "67bca99840e726cb571984d7eff911696aedb98b",
+						"path": ".native-search-lab/farm",
+						"sparse-checkout": "extensions/PageFormsWikidebates",
+						"persist-credentials": false
+					}
+				},
+				{
 					"name": "Install disposable dependencies",
-					"run": "composer install --working-dir=.native-search-lab/mediawiki --no-interaction --prefer-dist --no-progress\nnpm ci --prefix .native-search-lab/core/tests --ignore-scripts\nnode .native-search-lab/core/tests/node_modules/playwright-core/cli.js install --with-deps chromium"
+					"run": "mv .native-search-lab/farm/extensions/PageFormsWikidebates .native-search-lab/mediawiki/extensions/\ncomposer install --working-dir=.native-search-lab/mediawiki --no-interaction --prefer-dist --no-progress\nnpm ci --prefix .native-search-lab/core/tests --ignore-scripts\nnode .native-search-lab/core/tests/node_modules/playwright-core/cli.js install --with-deps chromium"
 				},
 				{
 					"name": "Actual mobile H2 editors and collapsible sections in FR and EN",
