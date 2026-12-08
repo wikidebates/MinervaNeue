@@ -1,0 +1,85 @@
+{
+	"name": "Exact private Minerva reviewed graph HTML HTTP laboratory",
+	"on": {
+		"push": {
+			"branches": [
+				"lab/reviewed-graph-html-http-20261208"
+			]
+		}
+	},
+	"permissions": {
+		"contents": "read"
+	},
+	"concurrency": {
+		"group": "private-reviewed-graph-http-${{ github.ref }}",
+		"cancel-in-progress": true
+	},
+	"env": {
+		"EXPECTED_MINERVA": "16bba70ec4c868f98bb55f9e6c3c8e1603848f30",
+		"EXPECTED_FARM": "831e6c7916fda8239f98e5245075b2d3bfaf8621",
+		"EXPECTED_CORE": "8fe692c1dd884d8d3449fa1c991dba09ea5dc516"
+	},
+	"jobs": {
+		"http": {
+			"if": "github.repository == 'wikidebates/MinervaNeue'",
+			"runs-on": "ubuntu-24.04",
+			"timeout-minutes": 25,
+			"strategy": {
+				"fail-fast": false,
+				"matrix": {
+					"language": [
+						"fr",
+						"en"
+					]
+				}
+			},
+			"steps": [
+				{
+					"uses": "actions/checkout@v5",
+					"with": {
+						"ref": "16bba70ec4c868f98bb55f9e6c3c8e1603848f30",
+						"path": "private-minerva",
+						"persist-credentials": false,
+						"submodules": false
+					}
+				},
+				{
+					"uses": "shivammathur/setup-php@v2",
+					"with": {
+						"php-version": "8.4",
+						"extensions": "mbstring, intl, xml, dom, pdo_sqlite, sqlite3, mysqli, curl",
+						"coverage": "none",
+						"tools": "composer:v2"
+					}
+				},
+				{
+					"name": "Prepare exact paired runtime without private deployment credentials",
+					"run": "set -euo pipefail\nexport GIT_TERMINAL_PROMPT=0\ncheckout_exact() {\n\tlocal path=\"$1\" url=\"$2\" sha=\"$3\"\n\t[[ \"$sha\" =~ ^[0-9a-f]{40}$ ]]\n\tgit init --quiet \"$path\"\n\tgit -C \"$path\" fetch --no-tags --depth=1 \"$url\" \"$sha\"\n\tgit -C \"$path\" checkout --quiet --detach FETCH_HEAD\n\ttest \"$(git -C \"$path\" rev-parse HEAD)\" = \"$sha\"\n\tprintf '%s: %s\\n' \"$path\" \"$sha\"\n}\ntest \"$(git -C private-minerva rev-parse HEAD)\" = \"$EXPECTED_MINERVA\"\ncheckout_exact farm https://github.com/wikidebates/wikidebates-mediawiki-farm.git \"$EXPECTED_FARM\"\ncd farm\ntest \"$(git ls-tree HEAD skins/MinervaNeue | awk '{print $3}')\" = \"$EXPECTED_MINERVA\"\nrmdir skins/MinervaNeue\nmv ../private-minerva skins/MinervaNeue\ncheckout_exact skins/Vector https://github.com/wikidebates/wikidebates-mediawiki-vector.git \"$(git ls-tree HEAD skins/Vector | awk '{print $3}')\"\ncheckout_exact extensions/MobileFrontend https://github.com/wikimedia/mediawiki-extensions-MobileFrontend.git \"$(git ls-tree HEAD extensions/MobileFrontend | awk '{print $3}')\"\ntest \"$(cat tests/ci/reviewed-graph-html-core.txt)\" = \"$EXPECTED_CORE\"\ncheckout_exact extensions/Wikidebates https://github.com/wikidebates/wikidebates-core.git \"$EXPECTED_CORE\"\ntest \"$(git -C skins/MinervaNeue rev-parse HEAD)\" = \"$EXPECTED_MINERVA\"\nprintf 'Exact private Minerva: %s\\n' \"$EXPECTED_MINERVA\""
+				},
+				{
+					"name": "Install exact farm Composer dependencies",
+					"working-directory": "farm",
+					"run": "composer install --no-interaction --prefer-dist --no-progress"
+				},
+				{
+					"name": "Run isolated real HTTP tests",
+					"working-directory": "farm",
+					"env": {
+						"WD_GRAPH_HTTP_LANGUAGE": "${{ matrix.language }}"
+					},
+					"run": "bash tests/ci/reviewed-graph-html-http.sh"
+				},
+				{
+					"name": "Retain private HTTP measurements and diagnostics",
+					"if": "${{ always() }}",
+					"uses": "actions/upload-artifact@v7.0.2",
+					"with": {
+						"name": "private-reviewed-graph-http-${{ matrix.language }}",
+						"path": "${{ runner.temp }}/reviewed-graph-http-${{ matrix.language }}.log",
+						"if-no-files-found": "warn"
+					}
+				}
+			]
+		}
+	}
+}
