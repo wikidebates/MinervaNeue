@@ -41,10 +41,10 @@ farm="$lab/farm"
 git clone --quiet --depth 1 --branch main \
 	https://github.com/wikidebates/wikidebates-mediawiki-farm.git "$farm"
 # Validation-only: freeze the exact ResourceLoader candidate and pinned Core.
-git -C "$farm" fetch --quiet --depth 1 origin b792784e57447fbfa638138833842cb63bf22f51
-git -C "$farm" checkout --quiet --detach b792784e57447fbfa638138833842cb63bf22f51
+git -C "$farm" fetch --quiet --depth 1 origin 40113c31008a06c0849e0c178a2b57f7a09a2ed7
+git -C "$farm" checkout --quiet --detach 40113c31008a06c0849e0c178a2b57f7a09a2ed7
 farm_sha=$(git -C "$farm" rev-parse HEAD)
-test "$farm_sha" = b792784e57447fbfa638138833842cb63bf22f51
+test "$farm_sha" = 40113c31008a06c0849e0c178a2b57f7a09a2ed7
 pinned=$(git -C "$farm" ls-tree HEAD skins/MinervaNeue | awk '$1 == "160000" {print $3}')
 if [[ ! "$pinned" =~ ^[0-9a-f]{40}$ ]]; then
 	echo "The public farm does not contain a valid pinned MinervaNeue gitlink." >&2
@@ -97,11 +97,11 @@ echo "PINNED_VISUALEDITOR_LIB_VE $ve_actual"
 
 git clone --quiet --no-checkout --depth 1 \
 	https://github.com/wikidebates/wikidebates-core.git "$farm/extensions/Wikidebates"
-git -C "$farm/extensions/Wikidebates" fetch --quiet --depth 1 origin c92fcf781f7ad5ea09923ba030da50a73abbba33
-git -C "$farm/extensions/Wikidebates" checkout --quiet --detach c92fcf781f7ad5ea09923ba030da50a73abbba33
-test "$(git -C "$farm/extensions/Wikidebates" rev-parse HEAD)" = c92fcf781f7ad5ea09923ba030da50a73abbba33
-test "$(git -C "$farm" ls-tree HEAD extensions/Wikidebates | awk '$1 == "160000" {print $3}')" = c92fcf781f7ad5ea09923ba030da50a73abbba33
-echo "CANDIDATE_CORE c92fcf781f7ad5ea09923ba030da50a73abbba33"
+git -C "$farm/extensions/Wikidebates" fetch --quiet --depth 1 origin 3178da5b014a225db0df228e6fabd45f85e2643b
+git -C "$farm/extensions/Wikidebates" checkout --quiet --detach 3178da5b014a225db0df228e6fabd45f85e2643b
+test "$(git -C "$farm/extensions/Wikidebates" rev-parse HEAD)" = 3178da5b014a225db0df228e6fabd45f85e2643b
+test "$(git -C "$farm" ls-tree HEAD extensions/Wikidebates | awk '$1 == "160000" {print $3}')" = 3178da5b014a225db0df228e6fabd45f85e2643b
+echo "CANDIDATE_CORE 3178da5b014a225db0df228e6fabd45f85e2643b"
 
 cd "$farm"
 composer install --no-interaction --prefer-dist --no-progress
@@ -153,6 +153,8 @@ cat >> "$config/LocalSettings.php" <<'PHP'
 wfLoadExtension( 'Wikidebates' );
 $wgWikidebatesReadingFragments = false;
 $wgVEForAllLazyPageForms = true;
+$wgPageFormsUseDisplayTitle = true;
+$wgRestrictDisplayTitle = false;
 PHP
 export MW_CONFIG_FILE="$config/LocalSettings.php"
 
@@ -207,6 +209,29 @@ cat <<'WIKI' | php maintenance/run.php edit --createonly 'Form:CI Offscreen'
 |-
 ! Rich text:
 | {{{field|Body|input type=textarea|editor=visualeditor|rows=3}}}
+|}
+{{{end template}}}
+{{{standard input|save}}}
+</includeonly>
+WIKI
+
+# Canonical category IDs, including a literal token delimiter and a display title.
+cat <<'WIKI' | php maintenance/run.php edit --createonly 'CI category source'
+[[Category:CI Category]]
+WIKI
+cat <<'WIKI' | php maintenance/run.php edit --createonly 'CI category target; two'
+{{DISPLAYTITLE:CI category target label}}
+[[Category:CI Category]]
+WIKI
+cat <<'WIKI' | php maintenance/run.php edit --createonly 'Template:CI Category'
+<includeonly>{{{Page|}}}</includeonly>
+WIKI
+cat <<'WIKI' | php maintenance/run.php edit --createonly 'Form:CI Category'
+<includeonly>
+{{{for template|CI Category}}}
+{| class="formtable"
+! Page:
+| {{{field|Page|input type=tokens|values from category=CI Category|max values=1|delimiter=;|existing values only|default=CI category source}}}
 |}
 {{{end template}}}
 {{{standard input|save}}}
