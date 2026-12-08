@@ -336,6 +336,51 @@ def validate_startup_content_change(browser_type, device):
 		browser.close()
 
 
+def check_main_menu_transition(page):
+	"""Actual native drawer, compiled CSS and ordinary open/close taps."""
+	page.wait_for_function(
+		"() => document.body.classList.contains('minerva-animations-ready')",
+		timeout=20000)
+	durations = page.evaluate("""() => {
+		const style = getComputedStyle(document.getElementById('mw-mf-page-left'));
+		const properties = style.transitionProperty.split(',').map(p => p.trim());
+		const times = style.transitionDuration.split(',').map(d => d.trim());
+		return Object.fromEntries(properties.map((property, i) => {
+			const value = times[i % times.length];
+			return [property.replace(/^-webkit-/, ''),
+				parseFloat(value) * (value.endsWith('ms') ? 1 : 1000)];
+		}));
+	}""")
+	expected = 250 if MODE == "pinned" else 100
+	require(all(abs(durations.get(prop, -1) - expected) < 0.1
+		for prop in ("opacity", "visibility", "transform")),
+		"Unexpected computed menu transitions: " + json.dumps(durations))
+	original_url = page.url
+	page.locator("#mw-mf-main-menu-button").tap(timeout=10000)
+	page.wait_for_function("""() => {
+		const menu = document.getElementById('mw-mf-page-left');
+		const input = document.getElementById('main-menu-input');
+		const rect = menu.getBoundingClientRect();
+		return input.checked && getComputedStyle(menu).visibility === 'visible' &&
+			rect.left >= -1 && rect.right > 0;
+	}""", timeout=10000)
+	# The drawer is at most 80% wide; dismiss with the real exposed mask,
+	# not a forced click or direct change to the checkbox.
+	mask = page.locator(".main-menu-mask")
+	box = mask.bounding_box(timeout=10000)
+	require(box is not None and box["width"] > 20, "Main menu mask not available")
+	mask.tap(position={"x": box["width"] - 10, "y": box["height"] / 2}, timeout=10000)
+	page.wait_for_function("""() => {
+		const menu = document.getElementById('mw-mf-page-left');
+		return !document.getElementById('main-menu-input').checked &&
+			getComputedStyle(menu).visibility === 'hidden' &&
+			menu.getBoundingClientRect().right <= 1;
+	}""", timeout=10000)
+	require(page.url == original_url, "Main menu unexpectedly navigated")
+	print("PASS native drawer open/close and computed CSS " + json.dumps(durations),
+		flush=True)
+
+
 def run_device(browser_type, device, engine):
 	browser = browser_type.launch(headless=True)
 	context = browser.new_context(**device)
@@ -376,6 +421,7 @@ def run_device(browser_type, device, engine):
 			timeout=25000
 		)
 
+		check_main_menu_transition(page)
 		print('STAGE ' + MODE + ' ' + engine + ' api-login', flush=True)
 		login(context)
 		# Use the actual Core boot and integrated provider, not a mocked

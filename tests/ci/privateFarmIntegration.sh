@@ -41,11 +41,21 @@ farm="$lab/farm"
 git clone --quiet --depth 1 --branch main \
 	https://github.com/wikidebates/wikidebates-mediawiki-farm.git "$farm"
 # Validation-only: freeze the exact ResourceLoader candidate and pinned Core.
-git -C "$farm" fetch --quiet --depth 1 origin e5893c5b849b3cd145356c5f8b0a6a75c4f7080a
-git -C "$farm" checkout --quiet --detach e5893c5b849b3cd145356c5f8b0a6a75c4f7080a
+git -C "$farm" fetch --quiet --depth 1 origin f2bf4c2571d53a0489d1c72c3a44b989065cd2cc
+git -C "$farm" checkout --quiet --detach f2bf4c2571d53a0489d1c72c3a44b989065cd2cc
 farm_sha=$(git -C "$farm" rev-parse HEAD)
-test "$farm_sha" = e5893c5b849b3cd145356c5f8b0a6a75c4f7080a
-pinned=$(git -C "$farm" ls-tree HEAD skins/MinervaNeue | awk '$1 == "160000" {print $3}')
+test "$farm_sha" = f2bf4c2571d53a0489d1c72c3a44b989065cd2cc
+# Compare the current protected Farm parent with the combined candidate.
+git -C "$farm" fetch --quiet --depth 1 origin 59adbddd8d59955d599957b067b0a95e81d9d91e
+test "$(git -C "$farm" diff --name-only 59adbddd8d59955d599957b067b0a95e81d9d91e HEAD)" = "$(printf '%s\n' includes/ServiceWiring.php skins/MinervaNeue)"
+pinned=$(git -C "$farm" ls-tree 59adbddd8d59955d599957b067b0a95e81d9d91e skins/MinervaNeue | awk '$1 == "160000" {print $3}')
+candidate=$(git -C "$farm" ls-tree HEAD skins/MinervaNeue | awk '$1 == "160000" {print $3}')
+test "$pinned" = cce50a75548c64052005273ee159727c700f6ed9
+test "$candidate" = 3f3aa5841f0f206cf7e8b3de31479ffd8d1dc39b
+git -C "$fork" cat-file -e "$candidate^{commit}"
+git -C "$fork" worktree add --detach --quiet "$lab/candidate-skin" "$candidate"
+test "$(git -C "$lab/candidate-skin" rev-parse HEAD)" = "$candidate"
+# Run tests from this branch, but serve only the exact pinned runtime trees.
 if [[ ! "$pinned" =~ ^[0-9a-f]{40}$ ]]; then
 	echo "The public farm does not contain a valid pinned MinervaNeue gitlink." >&2
 	exit 1
@@ -57,9 +67,8 @@ fi
 git -C "$fork" worktree add --detach --quiet "$lab/pinned-skin" "$pinned"
 test "$(git -C "$lab/pinned-skin" rev-parse HEAD)" = "$pinned"
 echo "FARM $farm_sha"
-# Baseline is the exact parent tree; only ServiceWiring differs.
-git -C "$farm" fetch --quiet --depth 1 origin 24289f37dc2eec1d913d7fbb857703681c7953fb
-git -C "$farm" show 24289f37dc2eec1d913d7fbb857703681c7953fb:includes/ServiceWiring.php > "$lab/loader-baseline.php"
+# Only the declared ServiceWiring delta and Minerva gitlink differ.
+git -C "$farm" show 59adbddd8d59955d599957b067b0a95e81d9d91e:includes/ServiceWiring.php > "$lab/loader-baseline.php"
 cp "$farm/includes/ServiceWiring.php" "$lab/loader-candidate.php"
 python3 - "$lab/loader-baseline.php" "$lab/loader-candidate.php" <<'PY'
 from pathlib import Path
@@ -77,7 +86,8 @@ assert b.count(delta) == 1 and b.replace(delta, "") == a
 PY
 
 echo "PINNED_MINERVA $pinned"
-echo "CANDIDATE_MINERVA $(git -C "$fork" rev-parse HEAD)"
+echo "CANDIDATE_MINERVA $candidate"
+echo "TEST_MINERVA $(git -C "$fork" rev-parse HEAD)"
 
 # Exact gitlinks, never remote branch heads. No private repo cloned from the farm.
 # PageForms now owns the former VEForAll interfaces. Prefer the integrated
@@ -116,11 +126,11 @@ echo "PINNED_VISUALEDITOR_LIB_VE $ve_actual"
 
 git clone --quiet --no-checkout --depth 1 \
 	https://github.com/wikidebates/wikidebates-core.git "$farm/extensions/Wikidebates"
-git -C "$farm/extensions/Wikidebates" fetch --quiet --depth 1 origin 3c0c70f92b910e9c295ec2bb676d9ca5503465ce
-git -C "$farm/extensions/Wikidebates" checkout --quiet --detach 3c0c70f92b910e9c295ec2bb676d9ca5503465ce
-test "$(git -C "$farm/extensions/Wikidebates" rev-parse HEAD)" = 3c0c70f92b910e9c295ec2bb676d9ca5503465ce
-test "$(git -C "$farm" ls-tree HEAD extensions/Wikidebates | awk '$1 == "160000" {print $3}')" = 3c0c70f92b910e9c295ec2bb676d9ca5503465ce
-echo "CANDIDATE_CORE 3c0c70f92b910e9c295ec2bb676d9ca5503465ce"
+git -C "$farm/extensions/Wikidebates" fetch --quiet --depth 1 origin 928be9a504254b64b3a0ab904145655e6126b7d6
+git -C "$farm/extensions/Wikidebates" checkout --quiet --detach 928be9a504254b64b3a0ab904145655e6126b7d6
+test "$(git -C "$farm/extensions/Wikidebates" rev-parse HEAD)" = 928be9a504254b64b3a0ab904145655e6126b7d6
+test "$(git -C "$farm" ls-tree HEAD extensions/Wikidebates | awk '$1 == "160000" {print $3}')" = 928be9a504254b64b3a0ab904145655e6126b7d6
+echo "CANDIDATE_CORE 928be9a504254b64b3a0ab904145655e6126b7d6"
 
 cd "$farm"
 composer install --no-interaction --prefer-dist --no-progress
@@ -181,7 +191,7 @@ export MW_CONFIG_FILE="$config/LocalSettings.php"
 # A single Composer install and disposable SQLite wiki serve both variants.
 for mode in pinned candidate; do
 	if [[ "$mode" == "candidate" ]]; then
-		mount_skin "$fork"
+		mount_skin "$lab/candidate-skin"
 	fi
 	echo "Testing $mode Minerva skin in disposable MediaWiki."
 	vendor/bin/phpunit "$fork/tests/ci/PrivateFarmMinervaTest.php"
@@ -322,11 +332,11 @@ for mode in pinned candidate; do
 	if [[ "$mode" == "pinned" ]]; then
 		mount_skin "$lab/pinned-skin"
 	else
-		mount_skin "$fork"
+		mount_skin "$lab/candidate-skin"
 	fi
 
-	# Both skin trees have identical runtime sources. In the baseline
-	# arm use the exact parent ServiceWiring; in the candidate use the patch.
+	# Each arm uses the exact private skin pin and matching ServiceWiring.
+	# No test-only private skin tree is served.
 	if [[ "$mode" == "pinned" ]]; then
 		cp "$lab/loader-baseline.php" "$farm/includes/ServiceWiring.php"
 	else
