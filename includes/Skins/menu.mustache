@@ -1,4 +1,4 @@
-<div id="mw-mf-page-left" class="menu view-border-box">
+<div id="mw-mf-page-left" class="menu view-border-box"{{#wk-native-menu}} data-wk-native-menu="1"{{/wk-native-menu}}>
 	{{#groups}}
 	<ul id="{{id}}" class="toggle-list__list">
 		{{! "." means "current context", which allows us to iterate over Plain Old PHP Arrays™. }}
@@ -9,9 +9,11 @@
 		{{/entries}}
 	</ul>
 	{{/groups}}
+	{{^wk-native-menu}}
 	<ul class="hlist">
 		{{#sitelinks}}
 			{{> menuGroup}}
 		{{/sitelinks}}
 	</ul>
+	{{/wk-native-menu}}
 </div>

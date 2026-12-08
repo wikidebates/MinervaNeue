@@ -54,7 +54,7 @@
 					"uses": "actions/checkout@v5",
 					"with": {
 						"repository": "wikidebates/wikidebates-core",
-						"ref": "a84825e67a2efeef8aaa00759654af724b72c465",
+						"ref": "28aaf074d8afb2ab0ce24fdb656063810aef6036",
 						"path": ".native-search-lab/core",
 						"persist-credentials": false
 					}
@@ -81,10 +81,11 @@
 					"run": "composer install --working-dir=.native-search-lab/mediawiki --no-interaction --prefer-dist --no-progress\nnpm ci --prefix .native-search-lab/core/tests --ignore-scripts\nnode .native-search-lab/core/tests/node_modules/playwright-core/cli.js install --with-deps chromium"
 				},
 				{
-					"name": "Actual HTTP API and Minerva search with feature disabled/enabled in both languages",
+					"name": "Actual HTTP API and Minerva search with feature disabled/enabled in both languages plus native menu parity",
 					"env": {
 						"MW_INSTALL_PATH": "${{ github.workspace }}/.native-search-lab/mediawiki",
-						"WD_NATIVE_SEARCH_DISPOSABLE": "1"
+						"WD_NATIVE_SEARCH_DISPOSABLE": "1",
+						"WD_NATIVE_MINERVA_MENU_TEST": "1"
 					},
 					"run": "bash .native-search-lab/core/tests/nativeSearchHttp/run.sh fr minerva\nbash .native-search-lab/core/tests/nativeSearchHttp/run.sh en minerva"
 				}
