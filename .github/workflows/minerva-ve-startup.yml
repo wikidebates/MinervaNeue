@@ -1,0 +1,120 @@
+{
+	"name": "Private Minerva PageForms VisualEditor startup",
+	"on": {
+		"pull_request": {
+			"paths": [
+				".github/workflows/minerva-ve-startup.yml"
+			]
+		}
+	},
+	"permissions": {
+		"contents": "read"
+	},
+	"jobs": {
+		"ve-startup": {
+			"runs-on": "ubuntu-24.04",
+			"timeout-minutes": 25,
+			"steps": [
+				{
+					"uses": "actions/checkout@v5",
+					"with": {
+						"persist-credentials": false,
+						"fetch-depth": 0
+					}
+				},
+				{
+					"uses": "actions/checkout@v5",
+					"with": {
+						"repository": "wikidebates/wikidebates-core",
+						"ref": "36724b6512af6812a4e065e1f971f4bcf72181a8",
+						"path": ".ve-lab/core",
+						"persist-credentials": false
+					}
+				},
+				{
+					"uses": "actions/checkout@v5",
+					"with": {
+						"repository": "wikimedia/mediawiki",
+						"ref": "1.43.12",
+						"path": ".ve-lab/mediawiki",
+						"persist-credentials": false
+					}
+				},
+				{
+					"uses": "actions/checkout@v5",
+					"with": {
+						"repository": "wikidebates/wikidebates-mediawiki-farm",
+						"ref": "ede8c61fc9889979088e580a4f4321f729ed5eb3",
+						"path": ".ve-lab/farm",
+						"sparse-checkout": "extensions/PageFormsWikidebates",
+						"persist-credentials": false
+					}
+				},
+				{
+					"name": "Mount exact private Minerva from this checkout",
+					"env": {
+						"PINNED_MINERVA": "16bba70ec4c868f98bb55f9e6c3c8e1603848f30"
+					},
+					"run": "set -euo pipefail\ngit cat-file -e \"$PINNED_MINERVA^{commit}\"\ngit worktree add --quiet --detach .ve-lab/mediawiki/skins/MinervaNeue \"$PINNED_MINERVA\"\ntest \"$(git -C .ve-lab/mediawiki/skins/MinervaNeue rev-parse HEAD)\" = \"$PINNED_MINERVA\""
+				},
+				{
+					"uses": "actions/checkout@v5",
+					"with": {
+						"repository": "wikimedia/mediawiki-extensions-MobileFrontend",
+						"ref": "94c64a5191a02c72674688ea862331309cd3fe7d",
+						"path": ".ve-lab/mediawiki/extensions/MobileFrontend",
+						"persist-credentials": false
+					}
+				},
+				{
+					"uses": "actions/checkout@v5",
+					"with": {
+						"repository": "wikimedia/mediawiki-extensions-VisualEditor",
+						"ref": "2776e03e7edfb086897bbfeca9913df6770aeed0",
+						"path": ".ve-lab/mediawiki/extensions/VisualEditor",
+						"persist-credentials": false,
+						"submodules": "recursive"
+					}
+				},
+				{
+					"uses": "actions/checkout@v5",
+					"with": {
+						"repository": "wikidebates/wikidebates-veforall",
+						"ref": "87ce2e44c73cf14f2602bec24dcacd30c7d8488c",
+						"path": ".ve-lab/mediawiki/extensions/VEForAll",
+						"persist-credentials": false
+					}
+				},
+				{
+					"uses": "shivammathur/setup-php@v2",
+					"with": {
+						"php-version": "8.4",
+						"extensions": "mbstring,intl,xml,pdo_sqlite,sqlite3,curl,gd,zip",
+						"coverage": "none",
+						"tools": "composer:v2"
+					}
+				},
+				{
+					"uses": "actions/setup-node@v7.1.0",
+					"with": {
+						"node-version": "22",
+						"cache": "npm",
+						"cache-dependency-path": ".ve-lab/core/tests/package-lock.json"
+					}
+				},
+				{
+					"name": "Prepare real private Minerva / PageForms / VEForAll lab",
+					"run": "set -euo pipefail\nbash -n .ve-lab/core/tests/minervaVisualEditorHttp/run.sh\nnode --check .ve-lab/core/tests/minervaVisualEditorHttp/browser.cjs\nmv .ve-lab/farm/extensions/PageFormsWikidebates .ve-lab/mediawiki/extensions/\ncomposer install --working-dir=.ve-lab/mediawiki --no-interaction --prefer-dist --no-progress\nnpm ci --prefix .ve-lab/core/tests --ignore-scripts\nnode --test .ve-lab/core/tests/js/minerva-ve-startup.test.cjs\nnode .ve-lab/core/tests/node_modules/playwright-core/cli.js install --with-deps chromium"
+				},
+				{
+					"name": "Verify lazy editor startup, real mobile window manager and save",
+					"env": {
+						"MW_INSTALL_PATH": "${{ github.workspace }}/.ve-lab/mediawiki",
+						"WD_VE_DISPOSABLE": "1"
+					},
+					"run": "bash .ve-lab/core/tests/minervaVisualEditorHttp/run.sh"
+				}
+			]
+		}
+	}
+}
