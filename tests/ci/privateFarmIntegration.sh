@@ -40,7 +40,11 @@ farm="$lab/farm"
 # No cross-repository token, elevated permission, or private-source upload is used.
 git clone --quiet --depth 1 --branch main \
 	https://github.com/wikidebates/wikidebates-mediawiki-farm.git "$farm"
+# Validation-only: freeze the exact ResourceLoader candidate and pinned Core.
+git -C "$farm" fetch --quiet --depth 1 origin b792784e57447fbfa638138833842cb63bf22f51
+git -C "$farm" checkout --quiet --detach b792784e57447fbfa638138833842cb63bf22f51
 farm_sha=$(git -C "$farm" rev-parse HEAD)
+test "$farm_sha" = b792784e57447fbfa638138833842cb63bf22f51
 pinned=$(git -C "$farm" ls-tree HEAD skins/MinervaNeue | awk '$1 == "160000" {print $3}')
 if [[ ! "$pinned" =~ ^[0-9a-f]{40}$ ]]; then
 	echo "The public farm does not contain a valid pinned MinervaNeue gitlink." >&2
@@ -91,6 +95,14 @@ if [[ ! "$ve_expected" =~ ^[0-9a-f]{40}$ || "$ve_expected" != "$ve_actual" ]]; t
 fi
 echo "PINNED_VISUALEDITOR_LIB_VE $ve_actual"
 
+git clone --quiet --no-checkout --depth 1 \
+	https://github.com/wikidebates/wikidebates-core.git "$farm/extensions/Wikidebates"
+git -C "$farm/extensions/Wikidebates" fetch --quiet --depth 1 origin c92fcf781f7ad5ea09923ba030da50a73abbba33
+git -C "$farm/extensions/Wikidebates" checkout --quiet --detach c92fcf781f7ad5ea09923ba030da50a73abbba33
+test "$(git -C "$farm/extensions/Wikidebates" rev-parse HEAD)" = c92fcf781f7ad5ea09923ba030da50a73abbba33
+test "$(git -C "$farm" ls-tree HEAD extensions/Wikidebates | awk '$1 == "160000" {print $3}')" = c92fcf781f7ad5ea09923ba030da50a73abbba33
+echo "CANDIDATE_CORE c92fcf781f7ad5ea09923ba030da50a73abbba33"
+
 cd "$farm"
 composer install --no-interaction --prefer-dist --no-progress
 
@@ -137,6 +149,11 @@ if [[ "$provider" == "standalone" ]]; then
 	printf "%s\n" "wfLoadExtension( 'VEForAll' );" >> "$config/LocalSettings.php"
 fi
 printf "%s\n" "wfLoadExtension( 'PageFormsWikidebates' );" >> "$config/LocalSettings.php"
+cat >> "$config/LocalSettings.php" <<'PHP'
+wfLoadExtension( 'Wikidebates' );
+$wgWikidebatesReadingFragments = false;
+$wgVEForAllLazyPageForms = true;
+PHP
 export MW_CONFIG_FILE="$config/LocalSettings.php"
 
 # Validate both the exact deployed gitlink and the candidate fork code.
@@ -178,6 +195,27 @@ cat <<'WIKI' | php maintenance/run.php edit --createonly 'Form:CI Mobile'
 {{{standard input|save}}}
 </includeonly>
 WIKI
+
+# Real offscreen PageForms editor: the spacer is ordinary rendered form HTML.
+cat <<'WIKI' | php maintenance/run.php edit --createonly 'Form:CI Offscreen'
+<includeonly>
+{{{for template|CI Mobile}}}
+<div style="height: 2000px;">Offscreen editor fixture</div>
+{| class="formtable"
+! Name:
+| {{{field|Name|input type=text}}}
+|-
+! Rich text:
+| {{{field|Body|input type=textarea|editor=visualeditor|rows=3}}}
+|}
+{{{end template}}}
+{{{standard input|save}}}
+</includeonly>
+WIKI
+
+# Two distinct real pages for the independent, route-free HTTP cache check.
+printf '%s\n' 'Disposable loader A' | php maintenance/run.php edit --createonly 'CI loader A'
+printf '%s\n' 'Disposable loader B' | php maintenance/run.php edit --createonly 'CI loader B'
 
 # The pinned official Playwright image already contains WebKit and its
 # native dependencies. Do not repeat expensive apt installs on each CI run.

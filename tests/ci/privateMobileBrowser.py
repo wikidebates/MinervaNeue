@@ -8,7 +8,7 @@ import json
 import os
 import sys
 import time
-from urllib.parse import quote, urlsplit
+from urllib.parse import parse_qs, quote, urlsplit
 
 from playwright.sync_api import TimeoutError as PlaywrightTimeoutError, sync_playwright
 
@@ -61,6 +61,115 @@ def current_content(context, title):
 	return result["revisions"][0]["slots"]["main"]["content"]
 
 
+def run_bundle_sequence(browser, device, engine, authenticated):
+	# A Playwright route disables HTTP caching. Use a separate route-free
+	# context on the disposable local wiki; never modify HTTP cache headers.
+	context = browser.new_context(**device)
+	unexpected = []
+	context.on("request", lambda request: unexpected.append(True)
+		if urlsplit(request.url).scheme in ("http", "https") and
+		urlsplit(request.url).hostname not in ("127.0.0.1", "localhost") else None)
+	names = ("jquery", "vue")
+	samples = []
+	try:
+		if authenticated:
+			login(context)
+		for title in ("CI loader A", "CI loader B"):
+			page = context.new_page()
+			session = None
+			requests = {}
+			cached = set()
+			def on_request(event):
+				url = urlsplit(event["request"]["url"])
+				params = parse_qs(url.query)
+				modules = params.get("modules", [])
+				if url.hostname == "127.0.0.1" and url.path.endswith("/load.php") and (
+					len(modules) == 1 and modules[0] in names):
+					requests[event["requestId"]] = {
+						"name": modules[0], "version": params.get("version", [None])[0],
+						"lang": params.get("lang", [None])[0],
+						"skin": params.get("skin", [None])[0]
+					}
+			def on_response(event):
+				row = requests.get(event["requestId"])
+				if row is not None:
+					response = event["response"]
+					row["status"] = response["status"]
+					row["disk"] = response.get("fromDiskCache", False)
+					row["serviceWorker"] = response.get("fromServiceWorker", False)
+					row["cacheControl"] = next((str(value).lower() for key, value in
+						response["headers"].items() if key.lower() == "cache-control"), "")
+			def on_extra(event):
+				row = requests.get(event["requestId"])
+				if row is not None:
+					row["networkStatus"] = event["statusCode"]
+			try:
+				if engine.endswith("chromium"):
+					session = context.new_cdp_session(page)
+					session.on("Network.requestWillBeSent", on_request)
+					session.on("Network.responseReceived", on_response)
+					session.on("Network.responseReceivedExtraInfo", on_extra)
+					session.on("Network.requestServedFromCache",
+						lambda event: cached.add(event["requestId"]))
+					session.send("Network.enable")
+				response = page.goto(BASE + "/index.php?title=" + quote(title) +
+					"&useskin=minerva", wait_until="domcontentloaded", timeout=45000)
+				require(response is not None and response.status == 200, "Loader fixture failed")
+				page.wait_for_function("""() => window.mw &&
+					mw.loader.getState('mediawiki.base') === 'ready'""", timeout=20000)
+				require(page.evaluate("() => !!mw.config.get('wgUserName')") == authenticated,
+					"Unexpected disposable user identity")
+				require(page.evaluate("() => mw.config.get('skin')") == "minerva",
+					"Expected actual Minerva")
+				page.evaluate("() => mw.loader.using(['jquery', 'vue', 'mediawiki.util'])")
+				versions = page.evaluate("""() => Object.fromEntries(['jquery', 'vue']
+					.map(name => [name, mw.loader.moduleRegistry[name].version]))""")
+				require(all(versions.get(name) for name in names), "Missing module version")
+				page.wait_for_function("""() => {
+					const store = mw.loader.store;
+					const version = mw.loader.moduleRegistry['mediawiki.util'].version;
+					try {
+						const data = JSON.parse(localStorage.getItem(store.key));
+						return store.queue.length === 0 && data?.vary === store.vary &&
+							Object.hasOwn(data.items || {}, 'mediawiki.util@' + version);
+					} catch (_) { return false; }
+				}""", timeout=15000)
+				bundles = {}
+				if session is not None:
+					for name in names:
+						rows = [(key, row) for key, row in requests.items() if row["name"] == name]
+						require(len(rows) == 1, name + " did not have one standalone URL")
+						key, row = rows[0]
+						require(row.get("status") == 200 and row.get("version") and
+							not row.get("serviceWorker"), "Invalid public bundle: " + name)
+						directives = [part.strip() for part in row.get("cacheControl", "").split(",")]
+						require("public" in directives and "private" not in directives and
+							"no-store" not in directives, "Unexpected public cache policy: " + name)
+						row["source"] = ("revalidated" if row.get("networkStatus") == 304 else
+							"cache" if row.get("disk") or key in cached else "network")
+						bundles[name] = {key: row.get(key) for key in ("version", "lang", "skin", "source")}
+				samples.append({"versions": versions, "bundles": bundles})
+			finally:
+				if session is not None:
+					session.detach()
+				page.close()
+		require(not unexpected, "Unexpected non-loopback HTTP request")
+		require(samples[0]["versions"] == samples[1]["versions"], "Module versions changed across pages")
+		if engine.endswith("chromium"):
+			for name in names:
+				first, second = (sample["bundles"][name] for sample in samples)
+				require(first["source"] == "network" and second["source"] in ("cache", "revalidated"),
+					"Unexpected HTTP cache source for " + name + ": " + json.dumps(samples))
+				require(all(first[key] == second[key] for key in ("version", "lang", "skin")),
+					"Unstable public HTTP bundle for " + name)
+		print("PASS MINERVA LOADER " + json.dumps({
+			"mode": MODE, "engine": engine, "authenticated": authenticated, "samples": samples
+		}), flush=True)
+		return samples[0]["versions"]
+	finally:
+		context.close()
+
+
 def run_device(browser_type, device, engine):
 	browser = browser_type.launch(headless=True)
 	context = browser.new_context(**device)
@@ -75,6 +184,10 @@ def run_device(browser_type, device, engine):
 	page.on("requestfailed", lambda request: failed_requests.append(request.url))
 
 	try:
+		anonymous_versions = run_bundle_sequence(browser, device, engine, False)
+		authenticated_versions = run_bundle_sequence(browser, device, engine, True)
+		require(anonymous_versions == authenticated_versions,
+			"Public module versions depend on the user identity")
 		print('STAGE ' + MODE + ' ' + engine + ' anonymous-page', flush=True)
 		# Real anonymous Minerva page served by MediaWiki and ResourceLoader.
 		response = page.goto(BASE + "/index.php?title=Main_Page&useskin=minerva",
@@ -88,6 +201,41 @@ def run_device(browser_type, device, engine):
 
 		print('STAGE ' + MODE + ' ' + engine + ' api-login', flush=True)
 		login(context)
+		# Use the actual Core boot and integrated provider, not a mocked
+		# ResourceLoader. The first editor is well outside the lazy margin.
+		offscreen_url = BASE + "/index.php?title=" + quote(
+			"Special:FormEdit/CI Offscreen/CI offscreen " + MODE + " " + engine, safe=":/"
+		) + "&useskin=minerva"
+		response = page.goto(offscreen_url, wait_until="domcontentloaded", timeout=45000)
+		require(response is not None and response.status == 200, "Offscreen form failed")
+		page.wait_for_function("""() => window.mw &&
+			mw.loader.getState('ext.wikidebates.boot.minerva') === 'ready' &&
+			mw.loader.getState('ext.veforall.main') === 'ready' &&
+			mw.loader.getState('ext.pageforms.main') === 'ready'""", timeout=25000)
+		offscreen = page.locator("#pfForm textarea.visualeditor").first
+		offscreen.wait_for(state="attached", timeout=15000)
+		page.wait_for_function("""() => {
+			const el = document.querySelector('#pfForm textarea.visualeditor');
+			return el && el.getBoundingClientRect().top > innerHeight + 240;
+		}""", timeout=15000)
+		# Allow the initial observer/boot callbacks to run, without scrolling.
+		page.wait_for_timeout(500)
+		state = page.evaluate("""() => ({
+			lazy: mw.config.get('wgVEForAllLazyPageForms'),
+			core: mw.loader.getState('ext.visualEditor.core'),
+			article: mw.loader.getState('ext.visualEditor.mobileArticleTarget'),
+			target: !!jQuery('#pfForm textarea.visualeditor').first().data('veForAllTarget')
+		})""")
+		require(state == {"lazy": True, "core": "registered", "article": "registered", "target": False},
+			"Offscreen editor unexpectedly initialized: " + json.dumps(state))
+		offscreen.scroll_into_view_if_needed(timeout=15000)
+		offscreen.tap(timeout=15000)
+		page.wait_for_function("""() => !!jQuery('#pfForm textarea.visualeditor').first()
+			.data('veForAllTarget') && typeof ve.ui.MobileWindowManager === 'function' &&
+			!!document.querySelector('#pfForm .ve-ui-toolbar')""", timeout=20000)
+		require(page.evaluate("() => mw.loader.getState('ext.visualEditor.mobileArticleTarget')") == "registered",
+			"Embedded editor should not need article target")
+		print("PASS real offscreen mobile VE deferral and on-demand toolbar", flush=True)
 		target = "CI mobile " + MODE + " " + engine
 		marker = "CI_BROWSER_" + MODE.upper() + "_" + engine.upper()
 		# Lowercase avoids synthetic Shift-modifier differences across engines,
