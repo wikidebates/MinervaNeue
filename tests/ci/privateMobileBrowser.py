@@ -171,7 +171,7 @@ def run_bundle_sequence(browser, device, engine, authenticated):
 		context.close()
 
 
-def startup_sequence(browser, device, engine, authenticated, language):
+def startup_sequence(browser, device, engine, authenticated, language, *, prime=False):
 	"""Natural two-page mobile startup, no forced load, route or cache purge."""
 	context = browser.new_context(**device)
 	unexpected = []
@@ -278,17 +278,23 @@ def startup_sequence(browser, device, engine, authenticated, language):
 					session.detach()
 				page.close()
 		require(not unexpected, "Unexpected non-loopback HTTP request")
-		require(samples[0]["identity"] == samples[1]["identity"], "Mobile startup version drift")
+		print("WD_MOBILE_STARTUP " + json.dumps({
+			"mode": MODE, "engine": engine, "language": language,
+			"authenticated": authenticated, "prime": prime, "samples": samples
+		}), flush=True)
+		if prime:
+			# A fresh server database learns indirect CSS file dependencies
+			# during normal module builds. Preserve these observations rather
+			# than comparing them to a cold *browser* on a warmed server.
+			return samples[1]["identity"]["version"]
+		require(samples[0]["identity"] == samples[1]["identity"],
+			"Mobile startup version drift after server initialization")
 		if engine.endswith("chromium") and MODE == "candidate":
 			first, second = [sample["startup"][0] for sample in samples]
 			require(first["source"] == "network" and second["source"] == "cache" and
 				second["bytes"] == 0, "Candidate warm cache failure: " + json.dumps(samples))
 			require(all(first[k] == second[k] for k in ("version", "lang", "skin")),
 				"Unstable candidate public URL")
-		print("WD_MOBILE_STARTUP " + json.dumps({
-			"mode": MODE, "engine": engine, "language": language,
-			"authenticated": authenticated, "samples": samples
-		}), flush=True)
 		return samples[0]["identity"]["version"]
 	finally:
 		context.close()
@@ -313,9 +319,11 @@ def run_device(browser_type, device, engine):
 		require(anonymous_versions == authenticated_versions,
 			"Public module versions depend on the user identity")
 		for language in ("fr", "en"):
+			primed = startup_sequence(browser, device, engine, False, language, prime=True)
 			anon = startup_sequence(browser, device, engine, False, language)
 			auth = startup_sequence(browser, device, engine, True, language)
-			require(anon == auth, "mobile.startup version depends on user identity")
+			require(primed == anon == auth,
+				"mobile.startup version changed after server initialization or differs by user")
 		print('STAGE ' + MODE + ' ' + engine + ' anonymous-page', flush=True)
 		# Real anonymous Minerva page served by MediaWiki and ResourceLoader.
 		response = page.goto(BASE + "/index.php?title=Main_Page&useskin=minerva",

@@ -300,7 +300,7 @@ run_mobile_browser() {
 	if [[ "${MINERVA_CI_BROWSER:-chromium}" == "webkit" ]]; then
 		# Only the test script is bind-mounted read-only; the browser shares
 		# the host loopback interface to reach the disposable PHP server.
-		timeout --signal=TERM --kill-after=5s 300s docker run --rm --init \
+		timeout --signal=TERM --kill-after=5s 420s docker run --rm --init \
 			--network=host --security-opt=no-new-privileges --cap-drop=ALL \
 			-e GITHUB_ACTIONS=true \
 			-e GITHUB_REPOSITORY=wikidebates/MinervaNeue \
@@ -310,7 +310,7 @@ run_mobile_browser() {
 			"$webkit_image" sh -c \
 			"python -m pip install --disable-pip-version-check --no-input --no-cache-dir 'playwright==1.56.0' && python /tests/privateMobileBrowser.py"
 	else
-		timeout --signal=TERM --kill-after=5s 300s env MINERVA_CI_MODE="$mode" \
+		timeout --signal=TERM --kill-after=5s 420s env MINERVA_CI_MODE="$mode" \
 			"$lab/playwright-env/bin/python" "$fork/tests/ci/privateMobileBrowser.py"
 	fi
 }
