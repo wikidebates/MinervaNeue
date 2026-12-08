@@ -6,9 +6,10 @@ privateFarmIntegration.sh inside the disposable private GitHub Actions runner.
 """
 import json
 import os
+import re
 import sys
 import time
-from urllib.parse import quote, urlsplit
+from urllib.parse import parse_qs, quote, urlsplit
 
 from playwright.sync_api import TimeoutError as PlaywrightTimeoutError, sync_playwright
 
@@ -61,6 +62,238 @@ def current_content(context, title):
 	return result["revisions"][0]["slots"]["main"]["content"]
 
 
+def run_bundle_sequence(browser, device, engine, authenticated):
+	# A Playwright route disables HTTP caching. Use a separate route-free
+	# context on the disposable local wiki; never modify HTTP cache headers.
+	context = browser.new_context(**device)
+	unexpected = []
+	context.on("request", lambda request: unexpected.append(True)
+		if urlsplit(request.url).scheme in ("http", "https") and
+		urlsplit(request.url).hostname not in ("127.0.0.1", "localhost") else None)
+	names = ("jquery", "vue")
+	samples = []
+	try:
+		if authenticated:
+			login(context)
+		for title in ("CI loader A", "CI loader B"):
+			page = context.new_page()
+			session = None
+			requests = {}
+			cached = set()
+			def on_request(event):
+				url = urlsplit(event["request"]["url"])
+				params = parse_qs(url.query)
+				modules = params.get("modules", [])
+				if url.hostname == "127.0.0.1" and url.path.endswith("/load.php") and (
+					len(modules) == 1 and modules[0] in names):
+					requests[event["requestId"]] = {
+						"name": modules[0], "version": params.get("version", [None])[0],
+						"lang": params.get("lang", [None])[0],
+						"skin": params.get("skin", [None])[0]
+					}
+			def on_response(event):
+				row = requests.get(event["requestId"])
+				if row is not None:
+					response = event["response"]
+					row["status"] = response["status"]
+					row["disk"] = response.get("fromDiskCache", False)
+					row["serviceWorker"] = response.get("fromServiceWorker", False)
+					row["cacheControl"] = next((str(value).lower() for key, value in
+						response["headers"].items() if key.lower() == "cache-control"), "")
+			def on_extra(event):
+				row = requests.get(event["requestId"])
+				if row is not None:
+					row["networkStatus"] = event["statusCode"]
+			try:
+				if engine.endswith("chromium"):
+					session = context.new_cdp_session(page)
+					session.on("Network.requestWillBeSent", on_request)
+					session.on("Network.responseReceived", on_response)
+					session.on("Network.responseReceivedExtraInfo", on_extra)
+					session.on("Network.requestServedFromCache",
+						lambda event: cached.add(event["requestId"]))
+					session.send("Network.enable")
+				response = page.goto(BASE + "/index.php?title=" + quote(title) +
+					"&useskin=minerva", wait_until="domcontentloaded", timeout=45000)
+				require(response is not None and response.status == 200, "Loader fixture failed")
+				page.wait_for_function("""() => window.mw &&
+					mw.loader.getState('mediawiki.base') === 'ready'""", timeout=20000)
+				require(page.evaluate("() => !!mw.config.get('wgUserName')") == authenticated,
+					"Unexpected disposable user identity")
+				require(page.evaluate("() => mw.config.get('skin')") == "minerva",
+					"Expected actual Minerva")
+				page.evaluate("() => mw.loader.using(['jquery', 'vue', 'mediawiki.util'])")
+				versions = page.evaluate("""() => Object.fromEntries(['jquery', 'vue']
+					.map(name => [name, mw.loader.moduleRegistry[name].version]))""")
+				require(all(versions.get(name) for name in names), "Missing module version")
+				page.wait_for_function("""() => {
+					const store = mw.loader.store;
+					const version = mw.loader.moduleRegistry['mediawiki.util'].version;
+					try {
+						const data = JSON.parse(localStorage.getItem(store.key));
+						return store.queue.length === 0 && data?.vary === store.vary &&
+							Object.hasOwn(data.items || {}, 'mediawiki.util@' + version);
+					} catch (_) { return false; }
+				}""", timeout=15000)
+				bundles = {}
+				if session is not None:
+					for name in names:
+						rows = [(key, row) for key, row in requests.items() if row["name"] == name]
+						require(len(rows) == 1, name + " did not have one standalone URL")
+						key, row = rows[0]
+						require(row.get("status") == 200 and row.get("version") and
+							not row.get("serviceWorker"), "Invalid public bundle: " + name)
+						directives = [part.strip() for part in row.get("cacheControl", "").split(",")]
+						require("public" in directives and "private" not in directives and
+							"no-store" not in directives, "Unexpected public cache policy: " + name)
+						row["source"] = ("revalidated" if row.get("networkStatus") == 304 else
+							"cache" if row.get("disk") or key in cached else "network")
+						bundles[name] = {key: row.get(key) for key in ("version", "lang", "skin", "source")}
+				samples.append({"versions": versions, "bundles": bundles})
+			finally:
+				if session is not None:
+					session.detach()
+				page.close()
+		require(not unexpected, "Unexpected non-loopback HTTP request")
+		require(samples[0]["versions"] == samples[1]["versions"], "Module versions changed across pages")
+		if engine.endswith("chromium"):
+			for name in names:
+				first, second = (sample["bundles"][name] for sample in samples)
+				require(first["source"] == "network" and second["source"] in ("cache", "revalidated"),
+					"Unexpected HTTP cache source for " + name + ": " + json.dumps(samples))
+				require(all(first[key] == second[key] for key in ("version", "lang", "skin")),
+					"Unstable public HTTP bundle for " + name)
+		print("PASS MINERVA LOADER " + json.dumps({
+			"mode": MODE, "engine": engine, "authenticated": authenticated, "samples": samples
+		}), flush=True)
+		return samples[0]["versions"]
+	finally:
+		context.close()
+
+
+def startup_sequence(browser, device, engine, authenticated, language):
+	"""Natural two-page mobile startup, no forced load, route or cache purge."""
+	context = browser.new_context(**device)
+	unexpected = []
+	context.on("request", lambda request: unexpected.append(True)
+		if urlsplit(request.url).scheme in ("http", "https") and
+		urlsplit(request.url).hostname not in ("127.0.0.1", "localhost") else None)
+	samples = []
+	try:
+		if authenticated:
+			login(context)
+		for title in ("CI loader A", "CI loader B"):
+			page = context.new_page()
+			session = None
+			rows = {}
+			cached = set()
+			errors = []
+			page.on("pageerror", lambda error: errors.append(str(error)))
+			def on_request(event):
+				url = urlsplit(event["request"]["url"])
+				params = parse_qs(url.query)
+				if url.hostname != "127.0.0.1" or not url.path.endswith("/load.php"):
+					return
+				if params.get("only") == ["styles"] or "modules" not in params:
+					return
+				packed = params["modules"][0]
+				names = []
+				for group in packed.split("|"):
+					first, *rest = group.split(",")
+					prefix = first[:first.rfind(".") + 1]
+					names.extend([first] + [prefix + suffix for suffix in rest])
+				rows[event["requestId"]] = {
+					"modules": packed, "mobile": "mobile.startup" in names,
+					"version": params.get("version", [None])[0],
+					"lang": params.get("lang", [None])[0],
+					"skin": params.get("skin", [None])[0]
+				}
+			def on_response(event):
+				row = rows.get(event["requestId"])
+				if row is not None:
+					response = event["response"]
+					row["status"] = response["status"]
+					row["disk"] = response.get("fromDiskCache", False)
+					row["serviceWorker"] = response.get("fromServiceWorker", False)
+					row["cacheControl"] = next((str(value).lower() for key, value in
+						response["headers"].items() if key.lower() == "cache-control"), "")
+			def on_finished(event):
+				if event["requestId"] in rows:
+					rows[event["requestId"]]["bytes"] = event["encodedDataLength"]
+			def on_extra(event):
+				if event["requestId"] in rows:
+					rows[event["requestId"]]["networkStatus"] = event["statusCode"]
+			try:
+				if engine.endswith("chromium"):
+					session = context.new_cdp_session(page)
+					session.on("Network.requestWillBeSent", on_request)
+					session.on("Network.responseReceived", on_response)
+					session.on("Network.loadingFinished", on_finished)
+					session.on("Network.responseReceivedExtraInfo", on_extra)
+					session.on("Network.requestServedFromCache",
+						lambda event: cached.add(event["requestId"]))
+					session.send("Network.enable")
+				response = page.goto(BASE + "/index.php?title=" + quote(title) +
+					"&useskin=minerva&uselang=" + language, wait_until="load", timeout=45000)
+				require(response is not None and response.status == 200, "Startup fixture failed")
+				page.wait_for_function("""() => window.mw &&
+					mw.loader.getState('mobile.startup') === 'ready'""", timeout=20000)
+				identity = page.evaluate("""() => ({
+					user: !!mw.config.get('wgUserName'), skin: mw.config.get('skin'),
+					language: mw.config.get('wgUserLanguage'),
+					version: mw.loader.moduleRegistry['mobile.startup'].version
+				})""")
+				require(identity["user"] == authenticated and identity["skin"] == "minerva" and
+					identity["language"] == language and identity["version"],
+					"Unexpected mobile startup identity: " + json.dumps(identity))
+				# Same natural module-store debounce in each arm.
+				page.wait_for_timeout(3500)
+				require(not errors, "Mobile startup JS errors: " + repr(errors))
+				matching = []
+				for key, row in rows.items():
+					row["source"] = ("revalidated" if row.get("networkStatus") == 304 else
+						"cache" if row.get("disk") or key in cached else "network")
+					if row["mobile"]:
+						matching.append(row)
+				if session is not None:
+					require(len(matching) == 1, "Expected one mobile.startup script bundle")
+					row = matching[0]
+					require(row.get("status") == 200 and row.get("version") and
+						not row.get("serviceWorker") and row.get("bytes") is not None,
+						"Invalid observed startup response")
+					directives = [part.strip() for part in row.get("cacheControl", "").split(",")]
+					require("public" in directives and "private" not in directives and
+						"no-store" not in directives and "no-cache" not in directives,
+						"Unexpected startup cache policy")
+					if MODE == "candidate":
+						require(row["modules"] == "mobile.startup",
+							"Candidate must have standalone public URL")
+				samples.append({
+					"identity": identity, "startup": matching,
+					"totalLoaderRequests": len(rows),
+					"totalLoaderEncodedBytes": sum(row.get("bytes", 0) for row in rows.values())
+				})
+			finally:
+				if session is not None:
+					session.detach()
+				page.close()
+		require(not unexpected, "Unexpected non-loopback HTTP request")
+		require(samples[0]["identity"] == samples[1]["identity"], "Mobile startup version drift")
+		if engine.endswith("chromium") and MODE == "candidate":
+			first, second = [sample["startup"][0] for sample in samples]
+			require(first["source"] == "network" and second["source"] == "cache" and
+				second["bytes"] == 0, "Candidate warm cache failure: " + json.dumps(samples))
+			require(all(first[k] == second[k] for k in ("version", "lang", "skin")),
+				"Unstable candidate public URL")
+		print("WD_MOBILE_STARTUP " + json.dumps({
+			"mode": MODE, "engine": engine, "language": language,
+			"authenticated": authenticated, "samples": samples
+		}), flush=True)
+		return samples[0]["identity"]["version"]
+	finally:
+		context.close()
+
+
 def run_device(browser_type, device, engine):
 	browser = browser_type.launch(headless=True)
 	context = browser.new_context(**device)
@@ -75,6 +308,14 @@ def run_device(browser_type, device, engine):
 	page.on("requestfailed", lambda request: failed_requests.append(request.url))
 
 	try:
+		anonymous_versions = run_bundle_sequence(browser, device, engine, False)
+		authenticated_versions = run_bundle_sequence(browser, device, engine, True)
+		require(anonymous_versions == authenticated_versions,
+			"Public module versions depend on the user identity")
+		for language in ("fr", "en"):
+			anon = startup_sequence(browser, device, engine, False, language)
+			auth = startup_sequence(browser, device, engine, True, language)
+			require(anon == auth, "mobile.startup version depends on user identity")
 		print('STAGE ' + MODE + ' ' + engine + ' anonymous-page', flush=True)
 		# Real anonymous Minerva page served by MediaWiki and ResourceLoader.
 		response = page.goto(BASE + "/index.php?title=Main_Page&useskin=minerva",
@@ -88,6 +329,158 @@ def run_device(browser_type, device, engine):
 
 		print('STAGE ' + MODE + ' ' + engine + ' api-login', flush=True)
 		login(context)
+		# Use the actual Core boot and integrated provider, not a mocked
+		# ResourceLoader. The first editor is well outside the lazy margin.
+		offscreen_url = BASE + "/index.php?title=" + quote(
+			"Special:FormEdit/CI Offscreen/CI offscreen " + MODE + " " + engine, safe=":/"
+		) + "&useskin=minerva"
+		response = page.goto(offscreen_url, wait_until="domcontentloaded", timeout=45000)
+		require(response is not None and response.status == 200, "Offscreen form failed")
+		page.wait_for_function("""() => window.mw &&
+			mw.loader.getState('ext.wikidebates.boot.minerva') === 'ready' &&
+			mw.loader.getState('ext.veforall.main') === 'ready' &&
+			mw.loader.getState('ext.pageforms.main') === 'ready'""", timeout=25000)
+		offscreen = page.locator("#pfForm textarea.visualeditor").first
+		offscreen.wait_for(state="attached", timeout=15000)
+		page.wait_for_function("""() => {
+			const el = document.querySelector('#pfForm textarea.visualeditor');
+			return el && el.getBoundingClientRect().top > innerHeight + 240;
+		}""", timeout=15000)
+		# Allow the initial observer/boot callbacks to run, without scrolling.
+		page.wait_for_timeout(500)
+		state = page.evaluate("""() => ({
+			lazy: mw.config.get('wgVEForAllLazyPageForms'),
+			core: mw.loader.getState('ext.visualEditor.core'),
+			article: mw.loader.getState('ext.visualEditor.mobileArticleTarget'),
+			target: !!jQuery('#pfForm textarea.visualeditor').first().data('veForAllTarget')
+		})""")
+		require(state == {"lazy": True, "core": "registered", "article": "registered", "target": False},
+			"Offscreen editor unexpectedly initialized: " + json.dumps(state))
+		offscreen.scroll_into_view_if_needed(timeout=15000)
+		offscreen.tap(timeout=15000)
+		page.wait_for_function("""() => !!jQuery('#pfForm textarea.visualeditor').first()
+			.data('veForAllTarget') && typeof ve.ui.MobileWindowManager === 'function' &&
+			!!document.querySelector('#pfForm .ve-ui-toolbar')""", timeout=20000)
+		require(page.evaluate("() => mw.loader.getState('ext.visualEditor.mobileArticleTarget')") == "registered",
+			"Embedded editor should not need article target")
+		print("PASS real offscreen mobile VE deferral and on-demand toolbar", flush=True)
+		# Exercise the exact candidate through real remote autocomplete and save.
+		category_target = "CI category saved " + MODE + " " + engine
+		category_url = BASE + "/index.php?title=" + quote(
+			"Special:FormEdit/CI Category/" + category_target, safe=":/"
+		) + "&useskin=minerva"
+		response = page.goto(category_url, wait_until="domcontentloaded", timeout=45000)
+		require(response is not None and response.status == 200, "Category form failed")
+		field = page.locator('#pfForm select[data-wd-category-title="v2"]')
+		field.wait_for(state="attached", timeout=15000)
+		require(field.locator("option").evaluate_all("(options) => options.map(o => o.value)") ==
+			["CI category source"], "Initial category catalogue was not limited to selected values")
+		page.wait_for_function("""() => {
+			const el = document.querySelector('#pfForm select[data-wd-category-title="v2"]');
+			return el && window.jQuery && !!jQuery(el).data('select2');
+		}""", timeout=15000)
+		choice = page.locator("#pfForm .select2-selection__choice__remove").first
+		choice.click(timeout=15000)
+		search = page.locator("#pfForm .select2-search__field").first
+		search.click(timeout=15000)
+		with page.expect_response(lambda response: "action=pfautocomplete" in response.url,
+			timeout=15000) as autocomplete:
+			search.fill("CI category target")
+		require(autocomplete.value.status == 200, "Remote category autocomplete failed")
+		result = page.locator(".select2-results__option").filter(has_text="CI category target label")
+		result.first.click(timeout=15000)
+		require(field.evaluate("(el) => Array.from(el.selectedOptions, o => o.value)") ==
+			["CI category target; two"], "Displayed label was substituted for canonical title")
+		marker_value = page.locator('#pfForm input[name="CI Category[map_field][Page]"]').input_value()
+		require(marker_value == "wd-category-title-v2", "Canonical category marker was not confirmed")
+		# Select2 can keep the mobile results dropdown open after a selection.
+		# Dismiss it with an ordinary outside tap before tapping Save.
+		page.locator("#pfForm th").first.tap(timeout=15000)
+		page.wait_for_function("() => !document.querySelector('.select2-container--open')",
+			timeout=15000)
+		page.wait_for_function("""() => window.jQuery &&
+			jQuery('#pfForm').data('pfSubmitBound') === true""", timeout=15000)
+		category_save = page.locator("#pfForm [name='wpSave']").first
+		print("CATEGORY BEFORE SAVE " + json.dumps(category_save.evaluate("""el => ({
+			tag: el.tagName, type: el.type, disabled: el.disabled,
+			form: !!el.form, formValid: el.form && Array.from(el.form.elements).every(field => !field.validity || field.validity.valid),
+			pending: !!jQuery('#pfForm').data('pfSubmissionPending')
+		})""")), flush=True)
+		category_save.tap(timeout=30000)
+		category_content = None
+		for _ in range(40):
+			category_content = current_content(context, category_target)
+			if category_content:
+				break
+			time.sleep(0.5)
+		if not (category_content is not None and
+			re.search(r"\|\s*Page\s*=\s*CI category target; two\s*(?:\||\}\})", category_content) and
+			"CI category target label" not in category_content):
+			state = page.evaluate("""() => ({
+				pending: !!window.jQuery && !!jQuery('#pfForm').data('pfSubmissionPending'),
+				submitted: !!window.jQuery && !!jQuery('#pfForm').data('submitted'),
+				error: document.querySelector('#form_error_header')?.textContent || null,
+				dropdown: !!document.querySelector('.select2-container--open')
+			})""")
+			raise AssertionError("Canonical category title was not saved: " + repr(category_content) +
+				" form state=" + json.dumps(state) + " console=" + repr(console_errors[-8:]))
+		print("PASS deferred category catalogue, actual remote selection and exact title save", flush=True)
+
+		# Use the actual native provider (not pfautocomplete mocks), with
+		# the same single-value schema as the eight live relation forms.
+		for label, title in (("Semicolon", "CI native argument; two"),
+			("At", "CI native argument@@@ three")):
+			native_target = "CI native saved " + label + " " + MODE + " " + engine
+			native_url = BASE + "/index.php?title=" + quote(
+				"Special:FormEdit/CI Native " + label + "/" + native_target, safe=":/"
+			) + "&useskin=minerva"
+			response = page.goto(native_url, wait_until="domcontentloaded", timeout=45000)
+			require(response is not None and response.status == 200, "Native title form failed")
+			native_field = page.locator('#pfForm select[autocompletedatatype="page_titles"]')
+			native_field.wait_for(state="attached", timeout=15000)
+			require(native_field.locator("option").evaluate_all("(options) => options.map(o => o.value)") ==
+				["CI native source"], "Native catalogue should be selected-only")
+			page.wait_for_function("""() => {
+				const el = document.querySelector('#pfForm select[autocompletedatatype="page_titles"]');
+				return el && window.jQuery && !!jQuery(el).data('select2');
+			}""", timeout=15000)
+			require(native_field.evaluate("el => jQuery(el).data('select2').options.get('tokenSeparators')") == [],
+				"Single native title must not tokenize its delimiter")
+			page.locator("#pfForm .select2-selection__choice__remove").first.tap(timeout=15000)
+			search = page.locator("#pfForm .select2-search__field").first
+			search.tap(timeout=15000)
+			with page.expect_response(lambda response: "action=pfautocomplete" in response.url and
+				"page_titles=arguments" in response.url, timeout=15000) as autocomplete:
+				search.fill(title)
+			require(autocomplete.value.status == 200 and
+				title in [item["title"] for item in autocomplete.value.json().get("pfautocomplete", [])],
+				"Actual native provider did not return the literal title")
+			page.locator(".select2-results__option").filter(has_text=title).first.tap(timeout=15000)
+			require(native_field.evaluate("(el) => Array.from(el.selectedOptions, o => o.value)") == [title],
+				"Native title selection changed its value")
+			page.locator("#pfForm th").first.tap(timeout=15000)
+			page.wait_for_function("() => !document.querySelector('.select2-container--open')", timeout=15000)
+			page.wait_for_function("() => window.jQuery && jQuery('#pfForm').data('pfSubmitBound') === true",
+				timeout=15000)
+			page.locator("#pfForm [name='wpSave']").first.tap(timeout=30000)
+			content = None
+			for _ in range(40):
+				content = current_content(context, native_target)
+				if content:
+					break
+				time.sleep(0.5)
+			require(content is not None and
+				re.search(r"\|\s*Page\s*=\s*" + re.escape(title) + r"\s*(?:\||\}\})", content),
+				"Native title not saved exactly: " + repr(content))
+			response = page.goto(native_url, wait_until="domcontentloaded", timeout=45000)
+			require(response is not None and response.status == 200, "Native title reopen failed")
+			native_field = page.locator('#pfForm select[autocompletedatatype="page_titles"]')
+			native_field.wait_for(state="attached", timeout=15000)
+			require(native_field.locator("option").evaluate_all("(options) => options.map(o => o.value)") ==
+				[title] and native_field.evaluate("(el) => Array.from(el.selectedOptions, o => o.value)") == [title],
+				"Reopened native title was split or changed")
+			print("PASS native single title autocomplete, save and reopen " + label, flush=True)
+
 		target = "CI mobile " + MODE + " " + engine
 		marker = "CI_BROWSER_" + MODE.upper() + "_" + engine.upper()
 		# Lowercase avoids synthetic Shift-modifier differences across engines,

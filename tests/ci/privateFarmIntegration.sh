@@ -40,7 +40,11 @@ farm="$lab/farm"
 # No cross-repository token, elevated permission, or private-source upload is used.
 git clone --quiet --depth 1 --branch main \
 	https://github.com/wikidebates/wikidebates-mediawiki-farm.git "$farm"
+# Validation-only: freeze the exact ResourceLoader candidate and pinned Core.
+git -C "$farm" fetch --quiet --depth 1 origin e5893c5b849b3cd145356c5f8b0a6a75c4f7080a
+git -C "$farm" checkout --quiet --detach e5893c5b849b3cd145356c5f8b0a6a75c4f7080a
 farm_sha=$(git -C "$farm" rev-parse HEAD)
+test "$farm_sha" = e5893c5b849b3cd145356c5f8b0a6a75c4f7080a
 pinned=$(git -C "$farm" ls-tree HEAD skins/MinervaNeue | awk '$1 == "160000" {print $3}')
 if [[ ! "$pinned" =~ ^[0-9a-f]{40}$ ]]; then
 	echo "The public farm does not contain a valid pinned MinervaNeue gitlink." >&2
@@ -53,6 +57,25 @@ fi
 git -C "$fork" worktree add --detach --quiet "$lab/pinned-skin" "$pinned"
 test "$(git -C "$lab/pinned-skin" rev-parse HEAD)" = "$pinned"
 echo "FARM $farm_sha"
+# Baseline is the exact parent tree; only ServiceWiring differs.
+git -C "$farm" fetch --quiet --depth 1 origin 24289f37dc2eec1d913d7fbb857703681c7953fb
+git -C "$farm" show 24289f37dc2eec1d913d7fbb857703681c7953fb:includes/ServiceWiring.php > "$lab/loader-baseline.php"
+cp "$farm/includes/ServiceWiring.php" "$lab/loader-candidate.php"
+python3 - "$lab/loader-baseline.php" "$lab/loader-candidate.php" <<'PY'
+from pathlib import Path
+import sys
+a, b = [Path(p).read_text() for p in sys.argv[1:]]
+delta = """\t\t// Wikidebates: keep MobileFrontend's oversized public startup module
+\t\t// in a stable HTTP bundle without changing the upstream submodule,
+\t\t// its dependencies, or any explicitly declared group.
+\t\tif ( isset( $modules['mobile.startup'] ) && !isset( $modules['mobile.startup']['group'] ) ) {
+\t\t\t$modules['mobile.startup']['group'] = 'wd-mobile-startup';
+\t\t}
+
+"""
+assert b.count(delta) == 1 and b.replace(delta, "") == a
+PY
+
 echo "PINNED_MINERVA $pinned"
 echo "CANDIDATE_MINERVA $(git -C "$fork" rev-parse HEAD)"
 
@@ -90,6 +113,14 @@ if [[ ! "$ve_expected" =~ ^[0-9a-f]{40}$ || "$ve_expected" != "$ve_actual" ]]; t
 	exit 1
 fi
 echo "PINNED_VISUALEDITOR_LIB_VE $ve_actual"
+
+git clone --quiet --no-checkout --depth 1 \
+	https://github.com/wikidebates/wikidebates-core.git "$farm/extensions/Wikidebates"
+git -C "$farm/extensions/Wikidebates" fetch --quiet --depth 1 origin 3c0c70f92b910e9c295ec2bb676d9ca5503465ce
+git -C "$farm/extensions/Wikidebates" checkout --quiet --detach 3c0c70f92b910e9c295ec2bb676d9ca5503465ce
+test "$(git -C "$farm/extensions/Wikidebates" rev-parse HEAD)" = 3c0c70f92b910e9c295ec2bb676d9ca5503465ce
+test "$(git -C "$farm" ls-tree HEAD extensions/Wikidebates | awk '$1 == "160000" {print $3}')" = 3c0c70f92b910e9c295ec2bb676d9ca5503465ce
+echo "CANDIDATE_CORE 3c0c70f92b910e9c295ec2bb676d9ca5503465ce"
 
 cd "$farm"
 composer install --no-interaction --prefer-dist --no-progress
@@ -137,6 +168,13 @@ if [[ "$provider" == "standalone" ]]; then
 	printf "%s\n" "wfLoadExtension( 'VEForAll' );" >> "$config/LocalSettings.php"
 fi
 printf "%s\n" "wfLoadExtension( 'PageFormsWikidebates' );" >> "$config/LocalSettings.php"
+cat >> "$config/LocalSettings.php" <<'PHP'
+wfLoadExtension( 'Wikidebates' );
+$wgWikidebatesReadingFragments = false;
+$wgVEForAllLazyPageForms = true;
+$wgPageFormsUseDisplayTitle = true;
+$wgRestrictDisplayTitle = false;
+PHP
 export MW_CONFIG_FILE="$config/LocalSettings.php"
 
 # Validate both the exact deployed gitlink and the candidate fork code.
@@ -179,6 +217,72 @@ cat <<'WIKI' | php maintenance/run.php edit --createonly 'Form:CI Mobile'
 </includeonly>
 WIKI
 
+# Real offscreen PageForms editor: the spacer is ordinary rendered form HTML.
+cat <<'WIKI' | php maintenance/run.php edit --createonly 'Form:CI Offscreen'
+<includeonly>
+{{{for template|CI Mobile}}}
+<div style="height: 2000px;">Offscreen editor fixture</div>
+{| class="formtable"
+! Name:
+| {{{field|Name|input type=text}}}
+|-
+! Rich text:
+| {{{field|Body|input type=textarea|editor=visualeditor|rows=3}}}
+|}
+{{{end template}}}
+{{{standard input|save}}}
+</includeonly>
+WIKI
+
+# Canonical category IDs, including a literal token delimiter and a display title.
+cat <<'WIKI' | php maintenance/run.php edit --createonly 'CI category source'
+[[Category:CI Category]]
+WIKI
+cat <<'WIKI' | php maintenance/run.php edit --createonly 'CI category target; two'
+{{DISPLAYTITLE:CI category target label}}
+[[Category:CI Category]]
+WIKI
+cat <<'WIKI' | php maintenance/run.php edit --createonly 'Template:CI Category'
+<includeonly>{{{Page|}}}</includeonly>
+WIKI
+cat <<'WIKI' | php maintenance/run.php edit --createonly 'Form:CI Category'
+<includeonly>
+{{{for template|CI Category}}}
+{| class="formtable"
+! Page:
+| {{{field|Page|input type=tokens|values from category=CI Category|max values=1|delimiter=;|existing values only|default=CI category source}}}
+|}
+{{{end template}}}
+{{{standard input|save}}}
+</includeonly>
+WIKI
+
+# Two distinct real pages for the independent, route-free HTTP cache check.
+printf '%s\n' 'Disposable loader A' | php maintenance/run.php edit --createonly 'CI loader A'
+printf '%s\n' 'Disposable loader B' | php maintenance/run.php edit --createonly 'CI loader B'
+
+# Native relation forms: actual native provider, literal delimiters, and reopen.
+for title in 'CI native source' 'CI native argument; two' 'CI native argument@@@ three'; do
+	printf '%s\n' '[[Category:Arguments]]' | php maintenance/run.php edit --createonly "$title"
+done
+printf '%s\n' '<includeonly>{{{Page|}}}</includeonly>' | php maintenance/run.php edit --createonly 'Template:CI Native Title'
+for pair in 'Semicolon:;' 'At:@@@'; do
+	name="${pair%%:*}"
+	delimiter="${pair#*:}"
+	cat <<WIKI | php maintenance/run.php edit --createonly "Form:CI Native $name"
+<includeonly>
+{{{for template|CI Native Title}}}
+{| class="formtable"
+! Page:
+| {{{field|Page|input type=tokens|values from page titles=arguments|max values=1|size=150|delimiter=$delimiter|mandatory|default=CI native source}}}
+|}
+{{{end template}}}
+{{{standard input|save}}}
+</includeonly>
+WIKI
+done
+php maintenance/run.php runJobs --maxjobs 1000
+
 # The pinned official Playwright image already contains WebKit and its
 # native dependencies. Do not repeat expensive apt installs on each CI run.
 webkit_image="mcr.microsoft.com/playwright/python:v1.56.0-noble"
@@ -196,7 +300,7 @@ run_mobile_browser() {
 	if [[ "${MINERVA_CI_BROWSER:-chromium}" == "webkit" ]]; then
 		# Only the test script is bind-mounted read-only; the browser shares
 		# the host loopback interface to reach the disposable PHP server.
-		timeout --signal=TERM --kill-after=5s 180s docker run --rm --init \
+		timeout --signal=TERM --kill-after=5s 300s docker run --rm --init \
 			--network=host --security-opt=no-new-privileges --cap-drop=ALL \
 			-e GITHUB_ACTIONS=true \
 			-e GITHUB_REPOSITORY=wikidebates/MinervaNeue \
@@ -206,7 +310,7 @@ run_mobile_browser() {
 			"$webkit_image" sh -c \
 			"python -m pip install --disable-pip-version-check --no-input --no-cache-dir 'playwright==1.56.0' && python /tests/privateMobileBrowser.py"
 	else
-		timeout --signal=TERM --kill-after=5s 180s env MINERVA_CI_MODE="$mode" \
+		timeout --signal=TERM --kill-after=5s 300s env MINERVA_CI_MODE="$mode" \
 			"$lab/playwright-env/bin/python" "$fork/tests/ci/privateMobileBrowser.py"
 	fi
 }
@@ -218,6 +322,14 @@ for mode in pinned candidate; do
 		mount_skin "$fork"
 	fi
 
+	# Both skin trees have identical runtime sources. In the baseline
+	# arm use the exact parent ServiceWiring; in the candidate use the patch.
+	if [[ "$mode" == "pinned" ]]; then
+		cp "$lab/loader-baseline.php" "$farm/includes/ServiceWiring.php"
+	else
+		cp "$lab/loader-candidate.php" "$farm/includes/ServiceWiring.php"
+	fi
+	php -l "$farm/includes/ServiceWiring.php"
 	# Four workers prevent reentrant local Parsoid/VisualEditor HTTP requests
 	# from deadlocking the PHP development server.
 	setsid env PHP_CLI_SERVER_WORKERS=4 php -d opcache.enable_cli=0 \
