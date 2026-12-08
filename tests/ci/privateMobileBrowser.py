@@ -6,6 +6,7 @@ privateFarmIntegration.sh inside the disposable private GitHub Actions runner.
 """
 import json
 import os
+import re
 import sys
 import time
 from urllib.parse import quote, urlsplit
@@ -88,6 +89,83 @@ def run_device(browser_type, device, engine):
 
 		print('STAGE ' + MODE + ' ' + engine + ' api-login', flush=True)
 		login(context)
+		# Use the actual Core boot and integrated provider, not a mocked
+		# ResourceLoader. The first editor is well outside the lazy margin.
+		offscreen_url = BASE + "/index.php?title=" + quote(
+			"Special:FormEdit/CI Offscreen/CI offscreen " + MODE + " " + engine, safe=":/"
+		) + "&useskin=minerva"
+		response = page.goto(offscreen_url, wait_until="domcontentloaded", timeout=45000)
+		require(response is not None and response.status == 200, "Offscreen form failed")
+		page.wait_for_function("""() => window.mw &&
+			mw.loader.getState('ext.wikidebates.boot.minerva') === 'ready' &&
+			mw.loader.getState('ext.veforall.main') === 'ready' &&
+			mw.loader.getState('ext.pageforms.main') === 'ready'""", timeout=25000)
+		offscreen = page.locator("#pfForm textarea.visualeditor").first
+		offscreen.wait_for(state="attached", timeout=15000)
+		page.wait_for_function("""() => {
+			const el = document.querySelector('#pfForm textarea.visualeditor');
+			return el && el.getBoundingClientRect().top > innerHeight + 240;
+		}""", timeout=15000)
+		# Allow the initial observer/boot callbacks to run, without scrolling.
+		page.wait_for_timeout(500)
+		state = page.evaluate("""() => ({
+			lazy: mw.config.get('wgVEForAllLazyPageForms'),
+			core: mw.loader.getState('ext.visualEditor.core'),
+			article: mw.loader.getState('ext.visualEditor.mobileArticleTarget'),
+			target: !!jQuery('#pfForm textarea.visualeditor').first().data('veForAllTarget')
+		})""")
+		require(state == {"lazy": True, "core": "registered", "article": "registered", "target": False},
+			"Offscreen editor unexpectedly initialized: " + json.dumps(state))
+		offscreen.scroll_into_view_if_needed(timeout=15000)
+		offscreen.tap(timeout=15000)
+		page.wait_for_function("""() => !!jQuery('#pfForm textarea.visualeditor').first()
+			.data('veForAllTarget') && typeof ve.ui.MobileWindowManager === 'function' &&
+			!!document.querySelector('#pfForm .ve-ui-toolbar')""", timeout=20000)
+		require(page.evaluate("() => mw.loader.getState('ext.visualEditor.mobileArticleTarget')") == "registered",
+			"Embedded editor should not need article target")
+		print("PASS real offscreen mobile VE deferral and on-demand toolbar", flush=True)
+		# Exercise the exact candidate through real remote autocomplete and save.
+		category_target = "CI category saved " + MODE + " " + engine
+		category_url = BASE + "/index.php?title=" + quote(
+			"Special:FormEdit/CI Category/" + category_target, safe=":/"
+		) + "&useskin=minerva"
+		response = page.goto(category_url, wait_until="domcontentloaded", timeout=45000)
+		require(response is not None and response.status == 200, "Category form failed")
+		field = page.locator('#pfForm select[data-wd-category-title="v2"]')
+		field.wait_for(state="attached", timeout=15000)
+		require(field.locator("option").evaluate_all("(options) => options.map(o => o.value)") ==
+			["CI category source"], "Initial category catalogue was not limited to selected values")
+		page.wait_for_function("""() => {
+			const el = document.querySelector('#pfForm select[data-wd-category-title="v2"]');
+			return el && window.jQuery && !!jQuery(el).data('select2');
+		}""", timeout=15000)
+		choice = page.locator("#pfForm .select2-selection__choice__remove").first
+		choice.click(timeout=15000)
+		search = page.locator("#pfForm .select2-search__field").first
+		search.click(timeout=15000)
+		with page.expect_response(lambda response: "action=pfautocomplete" in response.url,
+			timeout=15000) as autocomplete:
+			search.fill("CI category target")
+		require(autocomplete.value.status == 200, "Remote category autocomplete failed")
+		result = page.locator(".select2-results__option").filter(has_text="CI category target label")
+		result.first.click(timeout=15000)
+		require(field.evaluate("(el) => Array.from(el.selectedOptions, o => o.value)") ==
+			["CI category target; two"], "Displayed label was substituted for canonical title")
+		marker_value = page.locator('#pfForm input[name="CI Category[map_field][Page]"]').input_value()
+		require(marker_value == "wd-category-title-v2", "Canonical category marker was not confirmed")
+		page.locator("#pfForm [name='wpSave']").first.click(timeout=30000)
+		category_content = None
+		for _ in range(40):
+			category_content = current_content(context, category_target)
+			if category_content:
+				break
+			time.sleep(0.5)
+		require(category_content is not None and
+			re.search(r"\|\s*Page\s*=\s*CI category target; two\s*(?:\||\}\})", category_content) and
+			"CI category target label" not in category_content,
+			"Canonical category title was not saved: " + repr(category_content))
+		print("PASS deferred category catalogue, actual remote selection and exact title save", flush=True)
+
 		target = "CI mobile " + MODE + " " + engine
 		marker = "CI_BROWSER_" + MODE.upper() + "_" + engine.upper()
 		# Lowercase avoids synthetic Shift-modifier differences across engines,
