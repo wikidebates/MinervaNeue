@@ -406,10 +406,7 @@ class SkinMinerva extends SkinMustache {
 				],
 				'text' => $this->msg( 'mobile-frontend-main-menu-button-tooltip' )->escaped(),
 			],
-			'data-minerva-main-menu' => $this->getMainMenu()->getMenuData(
-				$nav,
-				$this->buildSidebar()
-			)['items'],
+			'data-minerva-main-menu' => $this->getWikidebatesMainMenuData( $nav ),
 			'html-minerva-tagline' => $this->getTaglineHtml(),
 			'html-minerva-user-menu' => $this->getPersonalToolsMenu( $nav['user-menu'] ),
 			'is-minerva-beta' => $this->skinOptions->get( SkinOptions::BETA_MODE ),
@@ -527,6 +524,16 @@ class SkinMinerva extends SkinMustache {
 			'items' => array_values( $contentNavigationUrls['associated-pages'] ),
 			'id' => $associatedPages['id'] ?? null,
 		] : [];
+	}
+
+	/**
+	 * Apply Wikidebates' optional final-menu adapter without touching the
+	 * shared sidebar cache. Older Core versions retain the existing menu.
+	 */
+	private function getWikidebatesMainMenuData( array $nav ): array {
+		$menu = $this->getMainMenu()->getMenuData( $nav, $this->buildSidebar() )['items'];
+		return class_exists( \MediaWiki\Extension\Wikidebates\NativeMinervaMenu::class ) ?
+			\MediaWiki\Extension\Wikidebates\NativeMinervaMenu::forSkin( $menu, $this ) : $menu;
 	}
 
 	/**
