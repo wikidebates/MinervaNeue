@@ -41,10 +41,10 @@ farm="$lab/farm"
 git clone --quiet --depth 1 --branch main \
 	https://github.com/wikidebates/wikidebates-mediawiki-farm.git "$farm"
 # Validation-only: freeze the exact ResourceLoader candidate and pinned Core.
-git -C "$farm" fetch --quiet --depth 1 origin 40113c31008a06c0849e0c178a2b57f7a09a2ed7
-git -C "$farm" checkout --quiet --detach 40113c31008a06c0849e0c178a2b57f7a09a2ed7
+git -C "$farm" fetch --quiet --depth 1 origin d9a9f0be15640431a9d1bd29aeee7c49eea2d71b
+git -C "$farm" checkout --quiet --detach d9a9f0be15640431a9d1bd29aeee7c49eea2d71b
 farm_sha=$(git -C "$farm" rev-parse HEAD)
-test "$farm_sha" = 40113c31008a06c0849e0c178a2b57f7a09a2ed7
+test "$farm_sha" = d9a9f0be15640431a9d1bd29aeee7c49eea2d71b
 pinned=$(git -C "$farm" ls-tree HEAD skins/MinervaNeue | awk '$1 == "160000" {print $3}')
 if [[ ! "$pinned" =~ ^[0-9a-f]{40}$ ]]; then
 	echo "The public farm does not contain a valid pinned MinervaNeue gitlink." >&2
@@ -241,6 +241,28 @@ WIKI
 # Two distinct real pages for the independent, route-free HTTP cache check.
 printf '%s\n' 'Disposable loader A' | php maintenance/run.php edit --createonly 'CI loader A'
 printf '%s\n' 'Disposable loader B' | php maintenance/run.php edit --createonly 'CI loader B'
+
+# Native relation forms: actual native provider, literal delimiters, and reopen.
+for title in 'CI native source' 'CI native argument; two' 'CI native argument@@@ three'; do
+	printf '%s\n' '[[Category:Arguments]]' | php maintenance/run.php edit --createonly "$title"
+done
+printf '%s\n' '<includeonly>{{{Page|}}}</includeonly>' | php maintenance/run.php edit --createonly 'Template:CI Native Title'
+for pair in 'Semicolon:;' 'At:@@@'; do
+	name="${pair%%:*}"
+	delimiter="${pair#*:}"
+	cat <<WIKI | php maintenance/run.php edit --createonly "Form:CI Native $name"
+<includeonly>
+{{{for template|CI Native Title}}}
+{| class="formtable"
+! Page:
+| {{{field|Page|input type=tokens|values from page titles=arguments|max values=1|size=150|delimiter=$delimiter|mandatory|default=CI native source}}}
+|}
+{{{end template}}}
+{{{standard input|save}}}
+</includeonly>
+WIKI
+done
+php maintenance/run.php runJobs --maxjobs 1000
 
 # The pinned official Playwright image already contains WebKit and its
 # native dependencies. Do not repeat expensive apt installs on each CI run.

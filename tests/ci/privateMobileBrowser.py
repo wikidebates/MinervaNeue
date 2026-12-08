@@ -299,6 +299,61 @@ def run_device(browser_type, device, engine):
 				" form state=" + json.dumps(state) + " console=" + repr(console_errors[-8:]))
 		print("PASS deferred category catalogue, actual remote selection and exact title save", flush=True)
 
+		# Use the actual native provider (not pfautocomplete mocks), with
+		# the same single-value schema as the eight live relation forms.
+		for label, title in (("Semicolon", "CI native argument; two"),
+			("At", "CI native argument@@@ three")):
+			native_target = "CI native saved " + label + " " + MODE + " " + engine
+			native_url = BASE + "/index.php?title=" + quote(
+				"Special:FormEdit/CI Native " + label + "/" + native_target, safe=":/"
+			) + "&useskin=minerva"
+			response = page.goto(native_url, wait_until="domcontentloaded", timeout=45000)
+			require(response is not None and response.status == 200, "Native title form failed")
+			native_field = page.locator('#pfForm select[autocompletedatatype="page_titles"]')
+			native_field.wait_for(state="attached", timeout=15000)
+			require(native_field.locator("option").evaluate_all("(options) => options.map(o => o.value)") ==
+				["CI native source"], "Native catalogue should be selected-only")
+			page.wait_for_function("""() => {
+				const el = document.querySelector('#pfForm select[autocompletedatatype="page_titles"]');
+				return el && window.jQuery && !!jQuery(el).data('select2');
+			}""", timeout=15000)
+			require(native_field.evaluate("el => jQuery(el).data('select2').options.get('tokenSeparators')") == [],
+				"Single native title must not tokenize its delimiter")
+			page.locator("#pfForm .select2-selection__choice__remove").first.tap(timeout=15000)
+			search = page.locator("#pfForm .select2-search__field").first
+			search.tap(timeout=15000)
+			with page.expect_response(lambda response: "action=pfautocomplete" in response.url and
+				"page_titles=arguments" in response.url, timeout=15000) as autocomplete:
+				search.fill(title)
+			require(autocomplete.value.status == 200 and
+				title in [item["title"] for item in autocomplete.value.json().get("pfautocomplete", [])],
+				"Actual native provider did not return the literal title")
+			page.locator(".select2-results__option").filter(has_text=title).first.tap(timeout=15000)
+			require(native_field.evaluate("(el) => Array.from(el.selectedOptions, o => o.value)") == [title],
+				"Native title selection changed its value")
+			page.locator("#pfForm th").first.tap(timeout=15000)
+			page.wait_for_function("() => !document.querySelector('.select2-container--open')", timeout=15000)
+			page.wait_for_function("() => window.jQuery && jQuery('#pfForm').data('pfSubmitBound') === true",
+				timeout=15000)
+			page.locator("#pfForm [name='wpSave']").first.tap(timeout=30000)
+			content = None
+			for _ in range(40):
+				content = current_content(context, native_target)
+				if content:
+					break
+				time.sleep(0.5)
+			require(content is not None and
+				re.search(r"\|\s*Page\s*=\s*" + re.escape(title) + r"\s*(?:\||\}\})", content),
+				"Native title not saved exactly: " + repr(content))
+			response = page.goto(native_url, wait_until="domcontentloaded", timeout=45000)
+			require(response is not None and response.status == 200, "Native title reopen failed")
+			native_field = page.locator('#pfForm select[autocompletedatatype="page_titles"]')
+			native_field.wait_for(state="attached", timeout=15000)
+			require(native_field.locator("option").evaluate_all("(options) => options.map(o => o.value)") ==
+				[title] and native_field.evaluate("(el) => Array.from(el.selectedOptions, o => o.value)") == [title],
+				"Reopened native title was split or changed")
+			print("PASS native single title autocomplete, save and reopen " + label, flush=True)
+
 		target = "CI mobile " + MODE + " " + engine
 		marker = "CI_BROWSER_" + MODE.upper() + "_" + engine.upper()
 		# Lowercase avoids synthetic Shift-modifier differences across engines,
