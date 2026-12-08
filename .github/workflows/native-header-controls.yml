@@ -18,7 +18,7 @@
 			"timeout-minutes": 20,
 			"steps": [
 				{
-					"uses": "actions/checkout@v5",
+					"uses": "actions/checkout@v7",
 					"with": {
 						"repository": "wikimedia/mediawiki",
 						"ref": "1.43.12",
@@ -27,14 +27,14 @@
 					}
 				},
 				{
-					"uses": "actions/checkout@v5",
+					"uses": "actions/checkout@v7",
 					"with": {
 						"path": ".header-lab/mediawiki/skins/MinervaNeue",
 						"persist-credentials": false
 					}
 				},
 				{
-					"uses": "actions/checkout@v5",
+					"uses": "actions/checkout@v7",
 					"with": {
 						"repository": "wikidebates/wikidebates-core",
 						"ref": "fe1f771af74bc551be7fda2ced5264b2711c4b00",
@@ -43,7 +43,7 @@
 					}
 				},
 				{
-					"uses": "actions/checkout@v5",
+					"uses": "actions/checkout@v7",
 					"with": {
 						"repository": "wikidebates/wikidebates-mediawiki-farm",
 						"ref": "b657c25b9ff7440efda11b93b7121e80d5fd4bb8",
@@ -53,7 +53,7 @@
 					}
 				},
 				{
-					"uses": "actions/checkout@v5",
+					"uses": "actions/checkout@v7",
 					"with": {
 						"repository": "wikimedia/mediawiki-extensions-MobileFrontend",
 						"ref": "94c64a5191a02c72674688ea862331309cd3fe7d",
