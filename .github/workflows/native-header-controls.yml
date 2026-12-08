@@ -37,7 +37,7 @@
 					"uses": "actions/checkout@v5",
 					"with": {
 						"repository": "wikidebates/wikidebates-core",
-						"ref": "fe1f771af74bc551be7fda2ced5264b2711c4b00",
+						"ref": "9ab08b53f332687b6e6a979d3307d0a7c87f84ee",
 						"path": ".header-lab/core",
 						"persist-credentials": false
 					}
