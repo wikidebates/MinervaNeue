@@ -642,6 +642,21 @@ a.removeButton {
 .collapsible-heading.open-block .bouton-modifier a {
 	display: inline-block;
 }
+/* Native editable H2: independent sibling of the toggle label. Legacy
+ * cached markup retains the old collapsed-pencil rule above. */
+.collapsible-heading.wk-native-editable-section > .mw-headline {
+	flex: 1 1 auto;
+	min-width: 0;
+}
+.collapsible-heading.wk-native-editable-section > .wk-native-section-editor {
+	flex: 0 0 auto;
+	margin-inline-start: auto;
+	float: none;
+	text-indent: 0;
+}
+.collapsible-heading.wk-native-editable-section > .wk-native-section-editor a {
+	display: inline-block;
+}
 .bandeau-section.wk-icon-wikipedia {
 	padding-right: 36px !important;
 }
