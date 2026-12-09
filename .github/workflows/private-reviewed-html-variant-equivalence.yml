@@ -1,5 +1,5 @@
 {
-	"name": "TEST ONLY - Core 417 trial lifecycle on released Farm and exact private Minerva FR EN",
+	"name": "TEST ONLY - coordinated Farm 693 and exact private Minerva FR EN",
 	"on": {
 		"push": {
 			"branches": [
@@ -28,7 +28,7 @@
 					"uses": "actions/checkout@v5",
 					"with": {
 						"repository": "wikidebates/wikidebates-mediawiki-farm",
-						"ref": "020ef399bf4f11ae8f43017d52fdfd781dd31247",
+						"ref": "baf3f0acc8f03a7c23a4ac13638a121fe3930c50",
 						"path": "farm",
 						"persist-credentials": false,
 						"submodules": false
@@ -53,8 +53,8 @@
 					}
 				},
 				{
-					"name": "Verify released Farm pins, then test explicit Core candidate overlay in disposable lab only",
-					"run": "set -euo pipefail\ntest \"$(git rev-parse HEAD)\" = \"020ef399bf4f11ae8f43017d52fdfd781dd31247\"\ntest \"$(git ls-tree HEAD skins/MinervaNeue | awk '{print $3}')\" = \"4df3b593b4639e88267ee6f7ceb04e83f6dcbad3\"\ntest \"$(git -C skins/MinervaNeue rev-parse HEAD)\" = \"4df3b593b4639e88267ee6f7ceb04e83f6dcbad3\"\ntest \"$(git ls-tree HEAD extensions/Wikidebates | awk '{print $3}')\" = \"65965b906bfc64be51cbfeeaca472cf4e8fd6978\"\nexport GIT_TERMINAL_PROMPT=0\ncheckout_exact() {\n\tlocal path=\"$1\" url=\"$2\" sha=\"$3\"\n\t[[ \"$sha\" =~ ^[0-9a-f]{40}$ ]]\n\tgit init --quiet \"$path\"\n\tgit -C \"$path\" fetch --no-tags --depth=1 \"$url\" \"$sha\"\n\tgit -C \"$path\" checkout --quiet --detach FETCH_HEAD\n\ttest \"$(git -C \"$path\" rev-parse HEAD)\" = \"$sha\"\n\tprintf '%s: %s\\n' \"$path\" \"$sha\"\n}\ncheckout_exact skins/Vector https://github.com/wikidebates/wikidebates-mediawiki-vector.git \"$(git ls-tree HEAD skins/Vector | awk '{print $3}')\"\n# Exact private gitlink already checked out in this private repository.\ncheckout_exact extensions/MobileFrontend https://github.com/wikimedia/mediawiki-extensions-MobileFrontend.git \"$(git ls-tree HEAD extensions/MobileFrontend | awk '{print $3}')\"\n# Deliberate test-only overlay; not a deployable Farm release or coordinator candidate.\ncheckout_exact extensions/Wikidebates https://github.com/wikidebates/wikidebates-core.git \"a195c47ab9e421c194a80e61f60093eba75f50cb\"\nprintf \"TEST_ONLY_CORE_OVERLAY: %s\\n\" \"$(git -C extensions/Wikidebates rev-parse HEAD)\"\nprintf 'Farm: %s\\n' \"$(git rev-parse HEAD)\"",
+					"name": "Verify and check out exact coordinated Farm 693 gitlinks",
+					"run": "set -euo pipefail\ntest \"$(git rev-parse HEAD)\" = \"baf3f0acc8f03a7c23a4ac13638a121fe3930c50\"\ntest \"$(git ls-tree HEAD skins/MinervaNeue | awk '{print $3}')\" = \"4df3b593b4639e88267ee6f7ceb04e83f6dcbad3\"\ntest \"$(git -C skins/MinervaNeue rev-parse HEAD)\" = \"4df3b593b4639e88267ee6f7ceb04e83f6dcbad3\"\ntest \"$(git ls-tree HEAD extensions/Wikidebates | awk '{print $3}')\" = \"a195c47ab9e421c194a80e61f60093eba75f50cb\"\nexport GIT_TERMINAL_PROMPT=0\ncheckout_exact() {\n\tlocal path=\"$1\" url=\"$2\" sha=\"$3\"\n\t[[ \"$sha\" =~ ^[0-9a-f]{40}$ ]]\n\tgit init --quiet \"$path\"\n\tgit -C \"$path\" fetch --no-tags --depth=1 \"$url\" \"$sha\"\n\tgit -C \"$path\" checkout --quiet --detach FETCH_HEAD\n\ttest \"$(git -C \"$path\" rev-parse HEAD)\" = \"$sha\"\n\tprintf '%s: %s\\n' \"$path\" \"$sha\"\n}\ncheckout_exact skins/Vector https://github.com/wikidebates/wikidebates-mediawiki-vector.git \"$(git ls-tree HEAD skins/Vector | awk '{print $3}')\"\n# Exact private gitlink already checked out in this private repository.\ncheckout_exact extensions/MobileFrontend https://github.com/wikimedia/mediawiki-extensions-MobileFrontend.git \"$(git ls-tree HEAD extensions/MobileFrontend | awk '{print $3}')\"\n# Core must match the coordinator-created candidate gitlink.\ncheckout_exact extensions/Wikidebates https://github.com/wikidebates/wikidebates-core.git \"$(git ls-tree HEAD extensions/Wikidebates | awk '{print $3}')\"\nprintf \"COORDINATED_CORE_PIN: %s\\n\" \"$(git -C extensions/Wikidebates rev-parse HEAD)\"\nprintf 'Farm: %s\\n' \"$(git rev-parse HEAD)\"",
 					"working-directory": "farm"
 				},
 				{
