@@ -61,6 +61,30 @@ def current_content(context, title):
 	return result["revisions"][0]["slots"]["main"]["content"]
 
 
+def check_footer_home(page, context):
+	"""Use the content-language main page and the native local URL, then tap."""
+	result = api_json(context.request.get(BASE + "/api.php", params={
+		"action": "query", "meta": "siteinfo", "siprop": "general",
+		"format": "json"
+	}))["query"]["general"]
+	home = result["mainpage"]
+	require(":" in home and home.endswith("CI Accueil"),
+		"Expected the disposable configured namespaced home page: " + home)
+	header = page.locator(".branding-box > a")
+	footer = page.locator(".minerva-footer-logo > a")
+	require(header.count() == 1 and footer.count() == 1,
+		"Both Minerva home links are present")
+	require(footer.get_attribute("href") == header.get_attribute("href"),
+		"Footer must reuse the native header main-page URL")
+	require(page.evaluate("() => mw.config.get('wgPageName')") != home.replace(" ", "_"),
+		"Navigation starts away from the configured home page")
+	footer.tap(timeout=10000)
+	page.wait_for_function(
+		"home => window.mw && mw.config.get('wgPageName') === home",
+		arg=home.replace(" ", "_"), timeout=20000)
+	print("PASS footer logo navigates to configured main page " + home, flush=True)
+
+
 def check_main_menu_transition(page):
 	"""Actual native drawer, compiled CSS and ordinary open/close taps."""
 	page.wait_for_function(
@@ -132,6 +156,10 @@ def run_device(browser_type, device, engine):
 		)
 
 		check_main_menu_transition(page)
+		# The old pinned skin may still contain the regression; require the
+		# corrected behavior from the candidate, not the historical baseline.
+		if MODE == "candidate":
+			check_footer_home(page, context)
 		print('STAGE ' + MODE + ' ' + engine + ' api-login', flush=True)
 		login(context)
 		target = "CI mobile " + MODE + " " + engine
