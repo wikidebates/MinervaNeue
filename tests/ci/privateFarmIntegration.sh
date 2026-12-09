@@ -41,14 +41,14 @@ farm="$lab/farm"
 git clone --quiet --depth 1 --branch main \
 	https://github.com/wikidebates/wikidebates-mediawiki-farm.git "$farm"
 # Validation-only: freeze the exact ResourceLoader candidate and pinned Core.
-git -C "$farm" fetch --quiet --depth 1 origin f2bf4c2571d53a0489d1c72c3a44b989065cd2cc
-git -C "$farm" checkout --quiet --detach f2bf4c2571d53a0489d1c72c3a44b989065cd2cc
+git -C "$farm" fetch --quiet --depth 1 origin 9e6474e202e36a6dbc1e090d401f3f5ebf5104b4
+git -C "$farm" checkout --quiet --detach 9e6474e202e36a6dbc1e090d401f3f5ebf5104b4
 farm_sha=$(git -C "$farm" rev-parse HEAD)
-test "$farm_sha" = f2bf4c2571d53a0489d1c72c3a44b989065cd2cc
+test "$farm_sha" = 9e6474e202e36a6dbc1e090d401f3f5ebf5104b4
 # Compare the current protected Farm parent with the combined candidate.
-git -C "$farm" fetch --quiet --depth 1 origin 59adbddd8d59955d599957b067b0a95e81d9d91e
-test "$(git -C "$farm" diff --name-only 59adbddd8d59955d599957b067b0a95e81d9d91e HEAD)" = "$(printf '%s\n' includes/ServiceWiring.php skins/MinervaNeue)"
-pinned=$(git -C "$farm" ls-tree 59adbddd8d59955d599957b067b0a95e81d9d91e skins/MinervaNeue | awk '$1 == "160000" {print $3}')
+git -C "$farm" fetch --quiet --depth 1 origin d16b7e70edc6fb2c2e2ad9c784c158c2f1065ec5
+test "$(git -C "$farm" diff --name-only d16b7e70edc6fb2c2e2ad9c784c158c2f1065ec5 HEAD)" = "$(printf '%s\n' includes/ServiceWiring.php skins/MinervaNeue)"
+pinned=$(git -C "$farm" ls-tree d16b7e70edc6fb2c2e2ad9c784c158c2f1065ec5 skins/MinervaNeue | awk '$1 == "160000" {print $3}')
 candidate=$(git -C "$farm" ls-tree HEAD skins/MinervaNeue | awk '$1 == "160000" {print $3}')
 test "$pinned" = cce50a75548c64052005273ee159727c700f6ed9
 test "$candidate" = 3f3aa5841f0f206cf7e8b3de31479ffd8d1dc39b
@@ -68,7 +68,7 @@ git -C "$fork" worktree add --detach --quiet "$lab/pinned-skin" "$pinned"
 test "$(git -C "$lab/pinned-skin" rev-parse HEAD)" = "$pinned"
 echo "FARM $farm_sha"
 # Only the declared ServiceWiring delta and Minerva gitlink differ.
-git -C "$farm" show 59adbddd8d59955d599957b067b0a95e81d9d91e:includes/ServiceWiring.php > "$lab/loader-baseline.php"
+git -C "$farm" show d16b7e70edc6fb2c2e2ad9c784c158c2f1065ec5:includes/ServiceWiring.php > "$lab/loader-baseline.php"
 cp "$farm/includes/ServiceWiring.php" "$lab/loader-candidate.php"
 python3 - "$lab/loader-baseline.php" "$lab/loader-candidate.php" <<'PY'
 from pathlib import Path
