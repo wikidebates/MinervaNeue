@@ -1,0 +1,51 @@
+{
+	"name": "TEST ONLY - Prepared fragment replay through normal visitor requests",
+	"on": {
+		"push": {
+			"branches": [
+				"test/reading-warm-replay-canary"
+			]
+		}
+	},
+	"permissions": {
+		"contents": "read"
+	},
+	"jobs": {
+		"canary": {
+			"runs-on": "ubuntu-24.04",
+			"timeout-minutes": 15,
+			"steps": [
+				{
+					"uses": "actions/checkout@v5",
+					"with": {
+						"persist-credentials": false,
+						"path": "private-audit"
+					}
+				},
+				{
+					"uses": "actions/checkout@v5",
+					"with": {
+						"repository": "wikidebates/wikidebates-core",
+						"ref": "27f2296cdc706e86af893b5ff8eed387d19044b7",
+						"persist-credentials": false,
+						"path": "probe"
+					}
+				},
+				{
+					"uses": "actions/setup-node@v5",
+					"with": {
+						"node-version": "22"
+					}
+				},
+				{
+					"name": "Install locked browser",
+					"run": "set -euo pipefail\ntest \"$(git -C probe rev-parse HEAD)\" = \"27f2296cdc706e86af893b5ff8eed387d19044b7\"\nnpm ci --prefix probe/tests --include=dev --ignore-scripts\nnode probe/tests/node_modules/playwright-core/cli.js install --with-deps chromium\nnode --check private-audit/tests/ci/privateReadingWarmCanary.cjs"
+				},
+				{
+					"name": "Bounded anonymous canary, no challenge retry or cookie modification",
+					"run": "set -euo pipefail\numask 077\nfor lang in fr en; do\n\tfor skin in vector minerva; do\n\t\tnode private-audit/tests/ci/privateReadingWarmCanary.cjs \"$GITHUB_WORKSPACE/probe\" \"$lang\" \"$skin\"\n\tdone\ndone"
+				}
+			]
+		}
+	}
+}
