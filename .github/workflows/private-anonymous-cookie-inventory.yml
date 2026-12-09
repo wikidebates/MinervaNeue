@@ -1,5 +1,5 @@
 {
-	"name": "TEST ONLY - Private anonymous reading cookie names",
+	"name": "TEST ONLY - Private anonymous reading request cookie categories",
 	"on": {
 		"push": {
 			"branches": [
@@ -13,7 +13,7 @@
 	"jobs": {
 		"inventory": {
 			"runs-on": "ubuntu-24.04",
-			"timeout-minutes": 10,
+			"timeout-minutes": 15,
 			"steps": [
 				{
 					"uses": "actions/checkout@v5",
@@ -39,11 +39,11 @@
 				},
 				{
 					"name": "Install locked browser",
-					"run": "set -euo pipefail\ntest \"$(git -C probe rev-parse HEAD)\" = \"f07ac6f6c56360ad47c865d2f21c0f7948d1edca\"\nnpm ci --prefix probe/tests --include=dev --ignore-scripts\nnode probe/tests/node_modules/playwright-core/cli.js install --with-deps chromium"
+					"run": "set -euo pipefail\ntest \"$(git -C probe rev-parse HEAD)\" = \"f07ac6f6c56360ad47c865d2f21c0f7948d1edca\"\nnpm ci --prefix probe/tests --include=dev --ignore-scripts\nnode probe/tests/node_modules/playwright-core/cli.js install --with-deps chromium\nnode private-audit/tests/ci/privateReadingCookieCategories.cjs \"$GITHUB_WORKSPACE/probe\""
 				},
 				{
-					"name": "Observe one fresh anonymous browser, private names only",
-					"run": "node private-audit/tests/ci/privateAnonymousCookieInventory.cjs \"$GITHUB_WORKSPACE/probe\""
+					"name": "Observe actual normal reading requests without retry",
+					"run": "set -euo pipefail\numask 077\ncd probe\nfor lang in fr en; do\n\tcase \"$lang\" in\n\t\tfr) url=https://fr.wikidebates.org/wiki/Dieu_existe-t-il_%3F ;;\n\t\ten) url=https://en.wikidebates.org/wiki/Does_God_exist%3F ;;\n\tesac\n\tfor skin in vector minerva; do\n\t\tfile=\"$RUNNER_TEMP/reading-probe-local.json\"\n\t\tnode maintenance/probePagePerformance.cjs \"--url=$url\" \"--skin=$skin\" --rounds=1 --cache=fresh --interaction=argument --interaction-phases=yes \"--out=$file\" >/dev/null\n\t\tnode - \"$file\" \"$lang\" \"$skin\" <<'NODE'\nconst fs = require('node:fs');\nconst [file, language, skin] = process.argv.slice(2);\nconst data = JSON.parse(fs.readFileSync(file, 'utf8'));\nconst rows = data.samples.flatMap(s => s.interactionPhases.reading.map(r => ({\n\twindow: r.window, source: r.source, status: r.status,\n\tcookies: r.requestPolicy?.cookieSummary || null\n})));\nconsole.log('WD_PRIVATE_EXTERNAL_COOKIE_COUNTS ' + JSON.stringify({language, skin, rows}));\nif (data.samples.length !== 1 || data.samples[0].interaction.status !== 'ready' || !rows.some(r => r.window === 'click-to-ready')) process.exitCode = 1;\nNODE\n\t\trm -f \"$file\"\n\tdone\ndone"
 				}
 			]
 		}
