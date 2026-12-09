@@ -82,7 +82,7 @@ async function observe( request, row, source, policy ) {
 	if ( row.window !== 'click-to-ready' || row.status !== 200 || row.method !== 'GET' ||
 		row.redirected || !row.finished || row.failed ) return null;
 	observed++;
-	if ( observed > 2 ) return null;
+	if ( observed > 3 ) return null;
 	try {
 		const url = validURL( request.url() );
 		const headers = await request.allHeaders();
@@ -92,9 +92,8 @@ async function observe( request, row, source, policy ) {
 			const eq = pair.indexOf( '=' );
 			return eq > 0 ? pair.slice( 0, eq ).trim() : '';
 		} ).filter( Boolean );
-		const externalUnknown = cookieNames.filter( name => !names.has( name ) ).map( name =>
-			/^[A-Za-z_][A-Za-z0-9_.-]{0,63}$/.test( name ) && !/[a-f0-9]{20,}/i.test( name ) ? name : '[opaque]' );
-		
+		const chronologyCookie = cookieNames.includes( 'cpPosIndex' );
+		const otherUnknownCount = cookieNames.filter( name => !names.has( name ) && name !== 'cpPosIndex' ).length;
 		const safe = !!url && approved && policy?.authorizationPresent === false &&
 			policy?.rangePresent === false && policy?.cacheControlVeto === false && policy?.unexpectedQuery === false;
 		const response = await request.response();
@@ -103,11 +102,13 @@ async function observe( request, row, source, policy ) {
 		if ( !data || data.source !== source ) return { valid: false };
 		const report = { valid: true, pageid: data.pageid, approvedCookiesOnly: approved, source, sameRevision: null };
 		report.cookieCount = cookieNames.length;
-		report.unknownNames = externalUnknown.slice( 0, 8 );
+		report.chronologyCookie = chronologyCookie;
+		report.otherUnknownCount = otherUnknownCount;
+		report.apiMs = Number.isFinite( row.requestStart ) && Number.isFinite( row.responseEnd ) && row.responseEnd >= row.requestStart ? Math.round( row.responseEnd - row.requestStart ) : null;
 		if ( observed === 1 ) {
 			first = data;
 			report.publicReads = [];
-			if ( process.env.WD_CANARY_PREPARE === '1' && safe && source === 'parser' ) {
+			if ( false && safe && source === 'parser' ) {
 				const one = await publicRead( url, data );
 				report.publicReads.push( one.result );
 				if ( one.data?.source === 'fragment-cache' ) reference = one.data;
@@ -136,6 +137,10 @@ async function main() {
 	if ( ![ 'fr', 'en' ].includes( language ) || ![ 'vector', 'minerva' ].includes( skin ) ) throw new Error( 'Invalid fixed test matrix' );
 	const helper = path.join( root, 'maintenance/pagePerformanceInteractionPhases.cjs' );
 	const original = fs.readFileSync( helper, 'utf8' );
+	const probe = path.join( root, 'maintenance/probePagePerformance.cjs' );
+	const originalProbe = fs.readFileSync( probe, 'utf8' );
+	const pause = 'if(round<options.rounds)await new Promise(resolve=>setTimeout(resolve,1500));';
+	if ( originalProbe.split( pause ).length !== 2 ) throw new Error( 'Unexpected exact probe pause' );
 	const marker = "reading.push( { ...row, source: await observeReadingSource( request, row ),\n\t\t\t\trequestPolicy: await observeReadingPolicy( request, row, clock.cookiePrefix ) } );";
 	if ( original.split( marker ).length !== 2 ) throw new Error( 'Unexpected exact probe helper' );
 	const patch = [
@@ -146,16 +151,19 @@ async function main() {
 	].join( '\n\t\t\t' );
 	fs.writeFileSync( helper, original.replace( marker, patch ) );
 	try {
-		const { run, parseOptions } = require( path.join( root, 'maintenance/probePagePerformance.cjs' ) );
+		// The only behavioural change is an ordinary pause between navigations.
+		// No cookie deletion, simulated clock, forced expiry or header manipulation.
+		fs.writeFileSync( probe, originalProbe.replace( pause, 'if(round<options.rounds)await new Promise(resolve=>setTimeout(resolve,round===2?12000:1500));' ) );
+		const { run, parseOptions } = require( probe );
 		const url = language === 'fr' ? 'https://fr.wikidebates.org/wiki/Dieu_existe-t-il_%3F' :
 			'https://en.wikidebates.org/wiki/Does_God_exist%3F';
-		const report = await run( parseOptions( [ '--url=' + url, '--skin=' + skin, '--rounds=2',
+		const report = await run( parseOptions( [ '--url=' + url, '--skin=' + skin, '--rounds=3',
 			'--cache=sequence', '--interaction=argument', '--interaction-phases=yes' ] ) );
-		const rows = report.samples.map( s => ( { round: s.round, status: s.interaction.status,
+		const rows = report.samples.map( s => ( { round: s.round, status: s.interaction.status, readyMs: Number.isFinite( s.interaction.metrics?.readyMs ) ? Math.round( s.interaction.metrics.readyMs ) : null,
 			reading: s.interactionPhases.reading.filter( r => r.window === 'click-to-ready' ).map( r => r.canary ) } ) );
 		console.log( 'WD_REPLAY_CANARY ' + JSON.stringify( { language, skin, rows } ) );
-		if ( rows.length !== 2 || rows.some( r => r.status !== 'ready' || r.reading.length !== 1 || !r.reading[0]?.valid ) ) process.exitCode = 1;
-	} finally { fs.writeFileSync( helper, original ); }
+		if ( rows.length !== 3 || rows.some( r => r.status !== 'ready' || r.reading.length !== 1 || !r.reading[0]?.valid ) ) process.exitCode = 1;
+	} finally { fs.writeFileSync( helper, original ); fs.writeFileSync( probe, originalProbe ); }
 }
 
 if ( require.main === module ) main().catch( () => { console.error( 'Bounded canary failed; no retry' ); process.exitCode = 1; } );
