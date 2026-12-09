@@ -10,6 +10,15 @@ const keys = new Set( [ 'action', 'page', 'useskin', 'uselang', 'format', 'forma
 let first = null;
 let reference = null;
 let observed = 0;
+let referenceAt = null;
+let finalPauseMs = null;
+
+function pauseAfterRound( round ) {
+	if ( round !== 2 ) return 1500;
+	// No long wait if neither initial read actually hit a fragment.
+	finalPauseMs = reference ? 330000 : 12000;
+	return finalPauseMs;
+}
 
 function validURL( raw ) {
 	const url = new URL( raw );
@@ -49,35 +58,6 @@ function same( left, right ) {
 	return !!left && !!right && left.pageid === right.pageid && left.revid === right.revid;
 }
 
-// An ordinary public API request, from a separate credential-free client.
-// Never copy cookies, spoof proxy headers, follow a redirect, or retry a challenge.
-async function publicRead( url, target ) {
-	try {
-		const response = await fetch( url, { redirect: 'manual', signal: AbortSignal.timeout( 15000 ),
-			headers: { Accept: 'application/json', 'User-Agent': 'Wikidebates-Reading-Canary/1.0' } } );
-		const result = { status: response.status, source: null, sameRevision: false };
-		if ( response.status !== 200 || response.headers.get( 'cf-mitigated' ) === 'challenge' ||
-			!/^application\/json(?:\s*;|$)/i.test( response.headers.get( 'content-type' ) || '' ) ) {
-			await response.body?.cancel();
-			return { result, data: null };
-		}
-		const reader = response.body.getReader();
-		const chunks = [];
-		let size = 0;
-		while ( true ) {
-			const { value, done } = await reader.read();
-			if ( done ) break;
-			size += value.length;
-			if ( size > MAX ) { await reader.cancel(); return { result, data: null }; }
-			chunks.push( Buffer.from( value ) );
-		}
-		const data = decode( Buffer.concat( chunks ) );
-		result.source = data?.source ?? null;
-		result.sameRevision = same( target, data );
-		return { result, data: result.sameRevision ? data : null };
-	} catch ( _ ) { return { result: { status: null, source: null, sameRevision: false }, data: null }; }
-}
-
 async function observe( request, row, source, policy ) {
 	if ( row.window !== 'click-to-ready' || row.status !== 200 || row.method !== 'GET' ||
 		row.redirected || !row.finished || row.failed ) return null;
@@ -94,8 +74,7 @@ async function observe( request, row, source, policy ) {
 		} ).filter( Boolean );
 		const chronologyCookie = cookieNames.includes( 'cpPosIndex' );
 		const otherUnknownCount = cookieNames.filter( name => !names.has( name ) && name !== 'cpPosIndex' ).length;
-		const safe = !!url && approved && policy?.authorizationPresent === false &&
-			policy?.rangePresent === false && policy?.cacheControlVeto === false && policy?.unexpectedQuery === false;
+		if ( !url || policy?.authorizationPresent !== false || policy?.rangePresent !== false ) return { valid: false };
 		const response = await request.response();
 		if ( !response || ( await request.sizes() ).responseBodySize > MAX ) return { valid: false };
 		const data = decode( await response.body() );
@@ -105,32 +84,22 @@ async function observe( request, row, source, policy ) {
 		report.chronologyCookie = chronologyCookie;
 		report.otherUnknownCount = otherUnknownCount;
 		report.apiMs = Number.isFinite( row.requestStart ) && Number.isFinite( row.responseEnd ) && row.responseEnd >= row.requestStart ? Math.round( row.responseEnd - row.requestStart ) : null;
-		if ( observed === 1 ) {
-			first = data;
-			report.publicReads = [];
-			if ( false && safe && source === 'parser' ) {
-				const one = await publicRead( url, data );
-				report.publicReads.push( one.result );
-				if ( one.data?.source === 'fragment-cache' ) reference = one.data;
-				// A second ordinary request tests a fill, not a retry of an error.
-				if ( one.data?.source === 'parser' ) {
-					const two = await publicRead( url, data );
-					report.publicReads.push( two.result );
-					if ( two.data?.source === 'fragment-cache' ) reference = two.data;
-				}
-			} else if ( safe && source === 'fragment-cache' ) {
-				reference = data;
-			}
-		} else {
-			report.sameRevision = same( first, data );
-			report.sameCachedBytes = reference && same( reference, data ) && source === 'fragment-cache' ?
-				reference.digest === data.digest : null;
+		if ( observed === 1 ) first = data;
+		else report.sameRevision = same( first, data );
+		report.sameCachedBytes = reference && same( reference, data ) && source === 'fragment-cache' ?
+			reference.digest === data.digest : null;
+		report.msSinceReference = referenceAt === null ? null : Math.round( performance.now() - referenceAt );
+		// Use a genuine observed hit in either of the first two ordinary reads.
+		// No additional public warm requests, even if all reads miss.
+		if ( observed <= 2 && !reference && source === 'fragment-cache' ) {
+			reference = data;
+			referenceAt = performance.now();
 		}
 		return report;
 	} catch ( _ ) { return { valid: false }; }
 }
 
-module.exports = { observe };
+module.exports = { observe, pauseAfterRound };
 
 async function main() {
 	const [ root, language, skin ] = process.argv.slice( 2 );
@@ -153,15 +122,17 @@ async function main() {
 	try {
 		// The only behavioural change is an ordinary pause between navigations.
 		// No cookie deletion, simulated clock, forced expiry or header manipulation.
-		fs.writeFileSync( probe, originalProbe.replace( pause, 'if(round<options.rounds)await new Promise(resolve=>setTimeout(resolve,round===2?12000:1500));' ) );
+		fs.writeFileSync( probe, originalProbe.replace( pause, 'if(round<options.rounds)await new Promise(resolve=>setTimeout(resolve,require(' + JSON.stringify( __filename ) + ').pauseAfterRound(round)));' ) );
 		const { run, parseOptions } = require( probe );
 		const url = language === 'fr' ? 'https://fr.wikidebates.org/wiki/Dieu_existe-t-il_%3F' :
 			'https://en.wikidebates.org/wiki/Does_God_exist%3F';
 		const report = await run( parseOptions( [ '--url=' + url, '--skin=' + skin, '--rounds=3',
 			'--cache=sequence', '--interaction=argument', '--interaction-phases=yes' ] ) );
 		const rows = report.samples.map( s => ( { round: s.round, status: s.interaction.status, readyMs: Number.isFinite( s.interaction.metrics?.readyMs ) ? Math.round( s.interaction.metrics.readyMs ) : null,
+			ttfbMs: Number.isFinite( s.measurements?.ttfbMs ) ? Math.round( s.measurements.ttfbMs ) : null,
+			lcpMs: Number.isFinite( s.measurements?.largestContentfulPaintMs ) ? Math.round( s.measurements.largestContentfulPaintMs ) : null,
 			reading: s.interactionPhases.reading.filter( r => r.window === 'click-to-ready' ).map( r => r.canary ) } ) );
-		console.log( 'WD_REPLAY_CANARY ' + JSON.stringify( { language, skin, rows } ) );
+		console.log( 'WD_REPLAY_CANARY ' + JSON.stringify( { language, skin, finalPauseMs, browserVersion: report.browserVersion, rows } ) );
 		if ( rows.length !== 3 || rows.some( r => r.status !== 'ready' || r.reading.length !== 1 || !r.reading[0]?.valid ) ) process.exitCode = 1;
 	} finally { fs.writeFileSync( helper, original ); fs.writeFileSync( probe, originalProbe ); }
 }

@@ -1,5 +1,5 @@
 {
-	"name": "TEST ONLY - Prepared fragment replay through normal visitor requests",
+	"name": "TEST ONLY - Prepared fragment replay across ordinary SQL lease renewals",
 	"on": {
 		"push": {
 			"branches": [
@@ -13,7 +13,7 @@
 	"jobs": {
 		"canary": {
 			"runs-on": "ubuntu-24.04",
-			"timeout-minutes": 15,
+			"timeout-minutes": 35,
 			"steps": [
 				{
 					"uses": "actions/checkout@v5",
@@ -26,7 +26,7 @@
 					"uses": "actions/checkout@v5",
 					"with": {
 						"repository": "wikidebates/wikidebates-core",
-						"ref": "27f2296cdc706e86af893b5ff8eed387d19044b7",
+						"ref": "8c49ae433995b39617d1542cdc0d41d376085422",
 						"persist-credentials": false,
 						"path": "probe"
 					}
@@ -39,7 +39,7 @@
 				},
 				{
 					"name": "Install locked browser",
-					"run": "set -euo pipefail\ntest \"$(git -C probe rev-parse HEAD)\" = \"27f2296cdc706e86af893b5ff8eed387d19044b7\"\nnpm ci --prefix probe/tests --include=dev --ignore-scripts\nnode probe/tests/node_modules/playwright-core/cli.js install --with-deps chromium\nnode --check private-audit/tests/ci/privateReadingWarmCanary.cjs"
+					"run": "set -euo pipefail\ntest \"$(git -C probe rev-parse HEAD)\" = \"8c49ae433995b39617d1542cdc0d41d376085422\"\nnpm ci --prefix probe/tests --include=dev --ignore-scripts\nnode probe/tests/node_modules/playwright-core/cli.js install --with-deps chromium\nnode --check private-audit/tests/ci/privateReadingWarmCanary.cjs"
 				},
 				{
 					"name": "Bounded anonymous canary, no challenge retry or cookie modification",
