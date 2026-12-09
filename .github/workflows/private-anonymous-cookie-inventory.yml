@@ -1,0 +1,51 @@
+{
+	"name": "TEST ONLY - Private anonymous reading cookie names",
+	"on": {
+		"push": {
+			"branches": [
+				"test/private-anonymous-cookie-names"
+			]
+		}
+	},
+	"permissions": {
+		"contents": "read"
+	},
+	"jobs": {
+		"inventory": {
+			"runs-on": "ubuntu-24.04",
+			"timeout-minutes": 10,
+			"steps": [
+				{
+					"uses": "actions/checkout@v5",
+					"with": {
+						"persist-credentials": false,
+						"path": "private-audit"
+					}
+				},
+				{
+					"uses": "actions/checkout@v5",
+					"with": {
+						"repository": "wikidebates/wikidebates-core",
+						"ref": "f07ac6f6c56360ad47c865d2f21c0f7948d1edca",
+						"persist-credentials": false,
+						"path": "probe"
+					}
+				},
+				{
+					"uses": "actions/setup-node@v5",
+					"with": {
+						"node-version": "22"
+					}
+				},
+				{
+					"name": "Install locked browser",
+					"run": "set -euo pipefail\ntest \"$(git -C probe rev-parse HEAD)\" = \"f07ac6f6c56360ad47c865d2f21c0f7948d1edca\"\nnpm ci --prefix probe/tests --include=dev --ignore-scripts\nnode probe/tests/node_modules/playwright-core/cli.js install --with-deps chromium"
+				},
+				{
+					"name": "Observe one fresh anonymous browser, private names only",
+					"run": "node private-audit/tests/ci/privateAnonymousCookieInventory.cjs \"$GITHUB_WORKSPACE/probe\""
+				}
+			]
+		}
+	}
+}
