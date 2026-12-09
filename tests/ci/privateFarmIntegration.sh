@@ -154,6 +154,13 @@ done
 # native maintenance command. No public wiki credentials or API URLs are used.
 php maintenance/run.php update --quick
 
+# Exercise a configured namespaced home page instead of assuming Main_Page
+# or Accueil. This changes only the disposable wiki's content-language message.
+printf '%s\n' 'Disposable namespaced home page.' |
+	php maintenance/run.php edit --createonly 'Project:CI Accueil'
+printf '%s\n' 'Project:CI Accueil' |
+	php maintenance/run.php edit 'MediaWiki:Mainpage'
+
 cat <<'WIKI' | php maintenance/run.php edit --createonly 'Template:CI Mobile'
 <includeonly><div class="ci-mobile-saved">{{{Name|}}}</div>
 <div class="ci-mobile-rich">{{{Body|}}}</div>
