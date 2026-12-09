@@ -1,0 +1,87 @@
+{
+	"name": "TEST ONLY - Identical graph renewal retains all cache paths on exact private Minerva",
+	"on": {
+		"push": {
+			"branches": [
+				"test/reviewed-cache-identical-renewal-400"
+			]
+		}
+	},
+	"permissions": {
+		"contents": "read"
+	},
+	"jobs": {
+		"http": {
+			"runs-on": "ubuntu-24.04",
+			"timeout-minutes": 20,
+			"strategy": {
+				"fail-fast": false,
+				"matrix": {
+					"language": [
+						"fr",
+						"en"
+					]
+				}
+			},
+			"steps": [
+				{
+					"uses": "actions/checkout@v5",
+					"with": {
+						"repository": "wikidebates/wikidebates-mediawiki-farm",
+						"ref": "bb37446a1ee24a7b68d4c42ccc322ba59b61482c",
+						"path": "farm",
+						"persist-credentials": false,
+						"submodules": false
+					}
+				},
+				{
+					"uses": "actions/checkout@v5",
+					"with": {
+						"ref": "cce50a75548c64052005273ee159727c700f6ed9",
+						"path": "farm/skins/MinervaNeue",
+						"persist-credentials": false,
+						"submodules": false
+					}
+				},
+				{
+					"uses": "shivammathur/setup-php@v2",
+					"with": {
+						"php-version": "8.4",
+						"extensions": "mbstring, intl, xml, dom, pdo_sqlite, sqlite3, mysqli, curl",
+						"coverage": "none",
+						"tools": "composer:v2"
+					}
+				},
+				{
+					"name": "Check out exact tracked public dependencies and Core gitlink",
+					"run": "set -euo pipefail\ntest \"$(git rev-parse HEAD)\" = \"bb37446a1ee24a7b68d4c42ccc322ba59b61482c\"\ntest \"$(git ls-tree HEAD skins/MinervaNeue | awk '{print $3}')\" = \"cce50a75548c64052005273ee159727c700f6ed9\"\ntest \"$(git -C skins/MinervaNeue rev-parse HEAD)\" = \"cce50a75548c64052005273ee159727c700f6ed9\"\ntest \"$(git ls-tree HEAD extensions/Wikidebates | awk '{print $3}')\" = \"8c49ae433995b39617d1542cdc0d41d376085422\"\nexport GIT_TERMINAL_PROMPT=0\ncheckout_exact() {\n\tlocal path=\"$1\" url=\"$2\" sha=\"$3\"\n\t[[ \"$sha\" =~ ^[0-9a-f]{40}$ ]]\n\tgit init --quiet \"$path\"\n\tgit -C \"$path\" fetch --no-tags --depth=1 \"$url\" \"$sha\"\n\tgit -C \"$path\" checkout --quiet --detach FETCH_HEAD\n\ttest \"$(git -C \"$path\" rev-parse HEAD)\" = \"$sha\"\n\tprintf '%s: %s\\n' \"$path\" \"$sha\"\n}\ncheckout_exact skins/Vector https://github.com/wikidebates/wikidebates-mediawiki-vector.git \"$(git ls-tree HEAD skins/Vector | awk '{print $3}')\"\n# Exact private gitlink already checked out in this private repository.\ncheckout_exact extensions/MobileFrontend https://github.com/wikimedia/mediawiki-extensions-MobileFrontend.git \"$(git ls-tree HEAD extensions/MobileFrontend | awk '{print $3}')\"\ncheckout_exact extensions/Wikidebates https://github.com/wikidebates/wikidebates-core.git \"$(git ls-tree HEAD extensions/Wikidebates | awk '{print $3}')\"\nprintf 'Farm: %s\\n' \"$(git rev-parse HEAD)\"",
+					"working-directory": "farm"
+				},
+				{
+					"name": "Install exact farm Composer dependencies",
+					"run": "composer install --no-interaction --prefer-dist --no-progress",
+					"working-directory": "farm"
+				},
+				{
+					"name": "Run isolated real HTTP tests",
+					"env": {
+						"WD_GRAPH_HTTP_LANGUAGE": "${{ matrix.language }}"
+					},
+					"run": "bash tests/ci/reviewed-graph-html-http.sh",
+					"working-directory": "farm"
+				},
+				{
+					"name": "Retain HTTP measurements and diagnostics",
+					"if": "${{ always() }}",
+					"uses": "actions/upload-artifact@v7.0.2",
+					"with": {
+						"name": "private-reviewed-graph-http-${{ matrix.language }}",
+						"path": "${{ runner.temp }}/reviewed-graph-http-${{ matrix.language }}.log",
+						"if-no-files-found": "warn"
+					}
+				}
+			],
+			"name": "reviewed-graph-html-http (${{ matrix.language }})"
+		}
+	}
+}
