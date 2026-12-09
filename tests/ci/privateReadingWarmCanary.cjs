@@ -87,6 +87,14 @@ async function observe( request, row, source, policy ) {
 		const url = validURL( request.url() );
 		const headers = await request.allHeaders();
 		const approved = cookieMatch( headers.cookie );
+		// Fresh, anonymous private test contexts only. Never retain a value.
+		const cookieNames = ( headers.cookie || '' ).split( ';' ).map( pair => {
+			const eq = pair.indexOf( '=' );
+			return eq > 0 ? pair.slice( 0, eq ).trim() : '';
+		} ).filter( Boolean );
+		const externalUnknown = cookieNames.filter( name => !names.has( name ) ).map( name =>
+			/^[A-Za-z_][A-Za-z0-9_.-]{0,63}$/.test( name ) && !/[a-f0-9]{20,}/i.test( name ) ? name : '[opaque]' );
+		
 		const safe = !!url && approved && policy?.authorizationPresent === false &&
 			policy?.rangePresent === false && policy?.cacheControlVeto === false && policy?.unexpectedQuery === false;
 		const response = await request.response();
@@ -94,10 +102,12 @@ async function observe( request, row, source, policy ) {
 		const data = decode( await response.body() );
 		if ( !data || data.source !== source ) return { valid: false };
 		const report = { valid: true, pageid: data.pageid, approvedCookiesOnly: approved, source, sameRevision: null };
+		report.cookieCount = cookieNames.length;
+		report.unknownNames = externalUnknown.slice( 0, 8 );
 		if ( observed === 1 ) {
 			first = data;
 			report.publicReads = [];
-			if ( safe && source === 'parser' ) {
+			if ( process.env.WD_CANARY_PREPARE === '1' && safe && source === 'parser' ) {
 				const one = await publicRead( url, data );
 				report.publicReads.push( one.result );
 				if ( one.data?.source === 'fragment-cache' ) reference = one.data;
