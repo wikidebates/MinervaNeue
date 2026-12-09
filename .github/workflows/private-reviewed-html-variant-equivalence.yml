@@ -1,9 +1,9 @@
 {
-	"name": "TEST ONLY - reviewed parallel candidate with Vector 8 and exact private Minerva FR EN",
+	"name": "TEST ONLY - Core 415 reviewed graph and parallel cache on exact private Minerva FR EN",
 	"on": {
 		"push": {
 			"branches": [
-				"test/reviewed-parallel-cache-vector8-20261209"
+				"test/reviewed-parallel-cache-core415-20261209"
 			]
 		}
 	},
@@ -28,7 +28,7 @@
 					"uses": "actions/checkout@v5",
 					"with": {
 						"repository": "wikidebates/wikidebates-mediawiki-farm",
-						"ref": "df6a43aa6af4b3b8f1b57d2390dd557206db3e45",
+						"ref": "dda7b65730d464bc5f9edd71037e3b7a6d7a8e22",
 						"path": "farm",
 						"persist-credentials": false,
 						"submodules": false
@@ -54,7 +54,7 @@
 				},
 				{
 					"name": "Check out exact tracked public dependencies and Core gitlink",
-					"run": "set -euo pipefail\ntest \"$(git rev-parse HEAD)\" = \"df6a43aa6af4b3b8f1b57d2390dd557206db3e45\"\ntest \"$(git ls-tree HEAD skins/MinervaNeue | awk '{print $3}')\" = \"cce50a75548c64052005273ee159727c700f6ed9\"\ntest \"$(git -C skins/MinervaNeue rev-parse HEAD)\" = \"cce50a75548c64052005273ee159727c700f6ed9\"\ntest \"$(git ls-tree HEAD extensions/Wikidebates | awk '{print $3}')\" = \"54baf5e289e0b6cd3ecc1896bf0199ba39456a2c\"\nexport GIT_TERMINAL_PROMPT=0\ncheckout_exact() {\n\tlocal path=\"$1\" url=\"$2\" sha=\"$3\"\n\t[[ \"$sha\" =~ ^[0-9a-f]{40}$ ]]\n\tgit init --quiet \"$path\"\n\tgit -C \"$path\" fetch --no-tags --depth=1 \"$url\" \"$sha\"\n\tgit -C \"$path\" checkout --quiet --detach FETCH_HEAD\n\ttest \"$(git -C \"$path\" rev-parse HEAD)\" = \"$sha\"\n\tprintf '%s: %s\\n' \"$path\" \"$sha\"\n}\ncheckout_exact skins/Vector https://github.com/wikidebates/wikidebates-mediawiki-vector.git \"$(git ls-tree HEAD skins/Vector | awk '{print $3}')\"\n# Exact private gitlink already checked out in this private repository.\ncheckout_exact extensions/MobileFrontend https://github.com/wikimedia/mediawiki-extensions-MobileFrontend.git \"$(git ls-tree HEAD extensions/MobileFrontend | awk '{print $3}')\"\ncheckout_exact extensions/Wikidebates https://github.com/wikidebates/wikidebates-core.git \"$(git ls-tree HEAD extensions/Wikidebates | awk '{print $3}')\"\nprintf 'Farm: %s\\n' \"$(git rev-parse HEAD)\"",
+					"run": "set -euo pipefail\ntest \"$(git rev-parse HEAD)\" = \"dda7b65730d464bc5f9edd71037e3b7a6d7a8e22\"\ntest \"$(git ls-tree HEAD skins/MinervaNeue | awk '{print $3}')\" = \"cce50a75548c64052005273ee159727c700f6ed9\"\ntest \"$(git -C skins/MinervaNeue rev-parse HEAD)\" = \"cce50a75548c64052005273ee159727c700f6ed9\"\ntest \"$(git ls-tree HEAD extensions/Wikidebates | awk '{print $3}')\" = \"dfd7f475233adaef47d3d33f939692b00c86a41a\"\nexport GIT_TERMINAL_PROMPT=0\ncheckout_exact() {\n\tlocal path=\"$1\" url=\"$2\" sha=\"$3\"\n\t[[ \"$sha\" =~ ^[0-9a-f]{40}$ ]]\n\tgit init --quiet \"$path\"\n\tgit -C \"$path\" fetch --no-tags --depth=1 \"$url\" \"$sha\"\n\tgit -C \"$path\" checkout --quiet --detach FETCH_HEAD\n\ttest \"$(git -C \"$path\" rev-parse HEAD)\" = \"$sha\"\n\tprintf '%s: %s\\n' \"$path\" \"$sha\"\n}\ncheckout_exact skins/Vector https://github.com/wikidebates/wikidebates-mediawiki-vector.git \"$(git ls-tree HEAD skins/Vector | awk '{print $3}')\"\n# Exact private gitlink already checked out in this private repository.\ncheckout_exact extensions/MobileFrontend https://github.com/wikimedia/mediawiki-extensions-MobileFrontend.git \"$(git ls-tree HEAD extensions/MobileFrontend | awk '{print $3}')\"\ncheckout_exact extensions/Wikidebates https://github.com/wikidebates/wikidebates-core.git \"$(git ls-tree HEAD extensions/Wikidebates | awk '{print $3}')\"\nprintf 'Farm: %s\\n' \"$(git rev-parse HEAD)\"",
 					"working-directory": "farm"
 				},
 				{
