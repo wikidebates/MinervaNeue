@@ -1,9 +1,9 @@
 {
-	"name": "TEST ONLY - coordinated Farm 705 and exact private Minerva FR EN",
+	"name": "TEST ONLY - neutral Git cache replay with exact private Minerva FR EN",
 	"on": {
 		"push": {
 			"branches": [
-				"test/reviewed-cache-trial-core417-20261209"
+				"test/neutral-release-cache-replay-20261211"
 			]
 		}
 	},
@@ -28,7 +28,7 @@
 					"uses": "actions/checkout@v5",
 					"with": {
 						"repository": "wikidebates/wikidebates-mediawiki-farm",
-						"ref": "9d04274379a437c5ec3bca6464029e75317422bc",
+						"ref": "36de01ea2787a294cf21cbb40046f694d975bf61",
 						"path": "farm",
 						"persist-credentials": false,
 						"submodules": false
@@ -53,8 +53,8 @@
 					}
 				},
 				{
-					"name": "Verify and check out exact coordinated Farm 705 gitlinks",
-					"run": "set -euo pipefail\ntest \"$(git rev-parse HEAD)\" = \"9d04274379a437c5ec3bca6464029e75317422bc\"\ntest \"$(git ls-tree HEAD skins/MinervaNeue | awk '{print $3}')\" = \"4df3b593b4639e88267ee6f7ceb04e83f6dcbad3\"\ntest \"$(git -C skins/MinervaNeue rev-parse HEAD)\" = \"4df3b593b4639e88267ee6f7ceb04e83f6dcbad3\"\ntest \"$(git ls-tree HEAD extensions/Wikidebates | awk '{print $3}')\" = \"ea071ca28300c4dd57e04f1cfd6d5b0fc48aaf1f\"\nexport GIT_TERMINAL_PROMPT=0\ncheckout_exact() {\n\tlocal path=\"$1\" url=\"$2\" sha=\"$3\"\n\t[[ \"$sha\" =~ ^[0-9a-f]{40}$ ]]\n\tgit init --quiet \"$path\"\n\tgit -C \"$path\" fetch --no-tags --depth=1 \"$url\" \"$sha\"\n\tgit -C \"$path\" checkout --quiet --detach FETCH_HEAD\n\ttest \"$(git -C \"$path\" rev-parse HEAD)\" = \"$sha\"\n\tprintf '%s: %s\\n' \"$path\" \"$sha\"\n}\ncheckout_exact skins/Vector https://github.com/wikidebates/wikidebates-mediawiki-vector.git \"$(git ls-tree HEAD skins/Vector | awk '{print $3}')\"\n# Exact private gitlink already checked out in this private repository.\ncheckout_exact extensions/MobileFrontend https://github.com/wikimedia/mediawiki-extensions-MobileFrontend.git \"$(git ls-tree HEAD extensions/MobileFrontend | awk '{print $3}')\"\n# Core must match the coordinator-created candidate gitlink.\ncheckout_exact extensions/Wikidebates https://github.com/wikidebates/wikidebates-core.git \"$(git ls-tree HEAD extensions/Wikidebates | awk '{print $3}')\"\nprintf \"COORDINATED_CORE_PIN: %s\\n\" \"$(git -C extensions/Wikidebates rev-parse HEAD)\"\nprintf 'Farm: %s\\n' \"$(git rev-parse HEAD)\"",
+					"name": "Verify exact neutral test Farm and unchanged Core/private Minerva pins",
+					"run": "set -euo pipefail\ntest \"$(git rev-parse HEAD)\" = \"36de01ea2787a294cf21cbb40046f694d975bf61\"\ntest \"$(git ls-tree HEAD skins/MinervaNeue | awk '{print $3}')\" = \"4df3b593b4639e88267ee6f7ceb04e83f6dcbad3\"\ntest \"$(git -C skins/MinervaNeue rev-parse HEAD)\" = \"4df3b593b4639e88267ee6f7ceb04e83f6dcbad3\"\ntest \"$(git ls-tree HEAD extensions/Wikidebates | awk '{print $3}')\" = \"65965b906bfc64be51cbfeeaca472cf4e8fd6978\"\nexport GIT_TERMINAL_PROMPT=0\ncheckout_exact() {\n\tlocal path=\"$1\" url=\"$2\" sha=\"$3\"\n\t[[ \"$sha\" =~ ^[0-9a-f]{40}$ ]]\n\tgit init --quiet \"$path\"\n\tgit -C \"$path\" fetch --no-tags --depth=1 \"$url\" \"$sha\"\n\tgit -C \"$path\" checkout --quiet --detach FETCH_HEAD\n\ttest \"$(git -C \"$path\" rev-parse HEAD)\" = \"$sha\"\n\tprintf '%s: %s\\n' \"$path\" \"$sha\"\n}\ncheckout_exact skins/Vector https://github.com/wikidebates/wikidebates-mediawiki-vector.git \"$(git ls-tree HEAD skins/Vector | awk '{print $3}')\"\n# Exact private gitlink already checked out in this private repository.\ncheckout_exact extensions/MobileFrontend https://github.com/wikimedia/mediawiki-extensions-MobileFrontend.git \"$(git ls-tree HEAD extensions/MobileFrontend | awk '{print $3}')\"\n# Core must match the coordinator-created candidate gitlink.\ncheckout_exact extensions/Wikidebates https://github.com/wikidebates/wikidebates-core.git \"$(git ls-tree HEAD extensions/Wikidebates | awk '{print $3}')\"\nprintf \"COORDINATED_CORE_PIN: %s\\n\" \"$(git -C extensions/Wikidebates rev-parse HEAD)\"\nprintf 'Farm: %s\\n' \"$(git rev-parse HEAD)\"",
 					"working-directory": "farm"
 				},
 				{
@@ -63,11 +63,11 @@
 					"working-directory": "farm"
 				},
 				{
-					"name": "Run all required reviewed HTTP scenarios including independent parallel supervisor",
+					"name": "Exercise actual ParserCache, exact HTML and Reading across neutral checkouts",
 					"env": {
 						"WD_GRAPH_HTTP_LANGUAGE": "${{ matrix.language }}"
 					},
-					"run": "php -l extensions/Wikidebates/src/Reading/GraphHtmlCache.php\nphp -l extensions/Wikidebates/tests/argumentGraphHttpMaintenance.php\nphp -l extensions/Wikidebates/tests/argumentGraphHttpSettings.php\nbash tests/ci/reviewed-graph-html-http.sh\nphp -r '$found = false; foreach (file($argv[1], FILE_IGNORE_NEW_LINES) as $line) { if (str_starts_with($line, \"WD_REVIEWED_PARALLEL \")) { $d = json_decode(substr($line, strlen(\"WD_REVIEWED_PARALLEL \")), true, 32, JSON_THROW_ON_ERROR); if (($d[\"language\"] ?? null) === getenv(\"WD_GRAPH_HTTP_LANGUAGE\") && ($d[\"actual_supervisor\"] ?? false) === true && ($d[\"collected_trial_preserved_cursor\"] ?? false) === true && ($d[\"ordinary_after_trial\"] ?? false) === true) { $found = true; } } } if (!$found) { fwrite(STDERR, \"Missing explicit collected trial HTTP witness\\n\"); exit(1); } echo \"COLLECTED_TRIAL_WITNESS=PASS\\n\";' \"${RUNNER_TEMP}/reviewed-graph-http-${WD_GRAPH_HTTP_LANGUAGE}.log\"",
+					"run": "bash tests/ci/reviewed-graph-html-http.sh\n",
 					"working-directory": "farm"
 				},
 				{
