@@ -1,0 +1,87 @@
+{
+	"name": "TEST ONLY - main-namespace reviewed reconstruction with exact private Minerva",
+	"on": {
+		"push": {
+			"branches": [
+				"test/main-namespace-reviewed-cache-reconstruction-20261212"
+			]
+		}
+	},
+	"permissions": {
+		"contents": "read"
+	},
+	"jobs": {
+		"http": {
+			"runs-on": "ubuntu-24.04",
+			"timeout-minutes": 25,
+			"strategy": {
+				"fail-fast": false,
+				"matrix": {
+					"language": [
+						"fr",
+						"en"
+					]
+				}
+			},
+			"steps": [
+				{
+					"uses": "actions/checkout@v5",
+					"with": {
+						"repository": "wikidebates/wikidebates-mediawiki-farm",
+						"ref": "54f65a88cc89708118949591e38bf82e69f622ab",
+						"path": "farm",
+						"persist-credentials": false,
+						"submodules": false
+					}
+				},
+				{
+					"uses": "actions/checkout@v5",
+					"with": {
+						"ref": "4df3b593b4639e88267ee6f7ceb04e83f6dcbad3",
+						"path": "farm/skins/MinervaNeue",
+						"persist-credentials": false,
+						"submodules": false
+					}
+				},
+				{
+					"uses": "shivammathur/setup-php@v2",
+					"with": {
+						"php-version": "8.4",
+						"extensions": "mbstring, intl, xml, dom, pdo_sqlite, sqlite3, mysqli, curl",
+						"coverage": "none",
+						"tools": "composer:v2"
+					}
+				},
+				{
+					"name": "Verify exact combined candidate and private Minerva pins",
+					"run": "set -euo pipefail\ntest \"$(git rev-parse HEAD)\" = \"54f65a88cc89708118949591e38bf82e69f622ab\"\ntest \"$(git ls-tree HEAD skins/MinervaNeue | awk '{print $3}')\" = \"4df3b593b4639e88267ee6f7ceb04e83f6dcbad3\"\ntest \"$(git -C skins/MinervaNeue rev-parse HEAD)\" = \"4df3b593b4639e88267ee6f7ceb04e83f6dcbad3\"\ntest \"$(git ls-tree HEAD extensions/Wikidebates | awk '{print $3}')\" = \"419a4815f9f514d289c0bc7a0a05d898f65e4b37\"\nexport GIT_TERMINAL_PROMPT=0\ncheckout_exact() {\n\tlocal path=\"$1\" url=\"$2\" sha=\"$3\"\n\t[[ \"$sha\" =~ ^[0-9a-f]{40}$ ]]\n\tgit init --quiet \"$path\"\n\tgit -C \"$path\" fetch --no-tags --depth=1 \"$url\" \"$sha\"\n\tgit -C \"$path\" checkout --quiet --detach FETCH_HEAD\n\ttest \"$(git -C \"$path\" rev-parse HEAD)\" = \"$sha\"\n\tprintf '%s: %s\\n' \"$path\" \"$sha\"\n}\ncheckout_exact skins/Vector https://github.com/wikidebates/wikidebates-mediawiki-vector.git \"$(git ls-tree HEAD skins/Vector | awk '{print $3}')\"\n# Exact private gitlink already checked out in this private repository.\ncheckout_exact extensions/MobileFrontend https://github.com/wikimedia/mediawiki-extensions-MobileFrontend.git \"$(git ls-tree HEAD extensions/MobileFrontend | awk '{print $3}')\"\n# Core must match the test-only exact candidate gitlink.\ncheckout_exact extensions/Wikidebates https://github.com/wikidebates/wikidebates-core.git \"$(git ls-tree HEAD extensions/Wikidebates | awk '{print $3}')\"\nprintf \"COORDINATED_CORE_PIN: %s\\n\" \"$(git -C extensions/Wikidebates rev-parse HEAD)\"\nprintf 'Farm: %s\\n' \"$(git rev-parse HEAD)\"",
+					"working-directory": "farm"
+				},
+				{
+					"name": "Install exact farm Composer dependencies",
+					"run": "composer install --no-interaction --prefer-dist --no-progress",
+					"working-directory": "farm"
+				},
+				{
+					"name": "Require prior mobile and reconstruction witnesses plus opt-in parent retention",
+					"env": {
+						"WD_GRAPH_HTTP_LANGUAGE": "${{ matrix.language }}"
+					},
+					"run": "php -l extensions/Wikidebates/tests/argumentGraphHttpLab.php\nphp -l extensions/Wikidebates/tests/argumentGraphHttpMaintenance.php\nbash tests/ci/reviewed-graph-html-http.sh\nphp -r '$found = false; foreach (file($argv[1], FILE_IGNORE_NEW_LINES) as $line) { if (!str_starts_with($line, \"WD_MOBILE_PACING_AB \")) { continue; } $d = json_decode(substr($line, strlen(\"WD_MOBILE_PACING_AB \")), true, 32, JSON_THROW_ON_ERROR); if (($d[\"language\"] ?? null) !== getenv(\"WD_GRAPH_HTTP_LANGUAGE\") || ($d[\"delay_ms\"] ?? null) !== 1500) { continue; } foreach ([\"parent-delay\", \"deferred-delay\"] as $v) { $m = $d[\"measurements\"][$v] ?? []; if (($m[\"android\"] ?? null) !== \"MISS\" || ($m[\"iphone\"] ?? null) !== \"LOCAL_HIT\" || ($m[\"skin_renders\"] ?? null) !== 1 || !is_numeric($m[\"pair_ms\"] ?? null)) { throw new RuntimeException(\"Invalid real mobile pair\"); } } $found = true; } if (!$found) { throw new RuntimeException(\"Missing mandatory mobile pacing A/B witness\"); } echo \"MOBILE_PACING_AB_WITNESS=PASS\\n\";' \"${RUNNER_TEMP}/reviewed-graph-http-${WD_GRAPH_HTTP_LANGUAGE}.log\"\nphp -r '$found = false; foreach (file($argv[1], FILE_IGNORE_NEW_LINES) as $line) { if (str_starts_with($line, \"WD_REVIEWED_PARALLEL \")) { $d = json_decode(substr($line, strlen(\"WD_REVIEWED_PARALLEL \")), true, 32, JSON_THROW_ON_ERROR); if (($d[\"language\"] ?? null) === getenv(\"WD_GRAPH_HTTP_LANGUAGE\") && ($d[\"actual_supervisor\"] ?? false) === true && ($d[\"collected_trial_preserved_cursor\"] ?? false) === true && ($d[\"ordinary_after_trial\"] ?? false) === true && ($d[\"full_sweep_preserved_cursor\"] ?? false) === true && ($d[\"distinct_page_measurements\"] ?? false) === true && ($d[\"passive_paired_coverage\"] ?? false) === true && ($d[\"durable_reconstruction_resumed\"] ?? false) === true && ($d[\"scheduled_admission_refuses_without_evidence\"] ?? false) === true) { $found = true; } } } if (!$found) { fwrite(STDERR, \"Missing explicit scheduled admission safety or previous HTTP witness\\n\"); exit(1); } echo \"SCHEDULED_RECONSTRUCTION_WITNESSES=PASS\\n\";' \"${RUNNER_TEMP}/reviewed-graph-http-${WD_GRAPH_HTTP_LANGUAGE}.log\"\nphp -r '$found = false; foreach (file($argv[1], FILE_IGNORE_NEW_LINES) as $line) { if (!str_starts_with($line, \"WD_REVIEWED_PARALLEL \")) { continue; } $d = json_decode(substr($line, strlen(\"WD_REVIEWED_PARALLEL \")), true, 32, JSON_THROW_ON_ERROR); if (($d[\"language\"] ?? null) === getenv(\"WD_GRAPH_HTTP_LANGUAGE\") && ($d[\"actual_supervisor\"] ?? false) === true && ($d[\"main_scope_persisted\"] ?? false) === true && ($d[\"nonmain_witnesses_excluded_from_history\"] ?? false) === true && ($d[\"durable_reconstruction_resumed\"] ?? false) === true && ($d[\"ordinary_after_trial\"] ?? false) === true && ($d[\"scheduled_admission_refuses_without_evidence\"] ?? false) === true) { $found = true; } } if (!$found) { throw new RuntimeException(\"Missing main-namespace real reconstruction witness\"); } echo \"MAIN_NAMESPACE_RECONSTRUCTION_WITNESS=PASS\\n\";' \"${RUNNER_TEMP}/reviewed-graph-http-${WD_GRAPH_HTTP_LANGUAGE}.log\"",
+					"working-directory": "farm"
+				},
+				{
+					"name": "Retain HTTP measurements and diagnostics",
+					"if": "${{ always() }}",
+					"uses": "actions/upload-artifact@v7.0.2",
+					"with": {
+						"name": "private-reviewed-graph-http-${{ matrix.language }}",
+						"path": "${{ runner.temp }}/reviewed-graph-http-${{ matrix.language }}.log",
+						"if-no-files-found": "warn"
+					}
+				}
+			],
+			"name": "reviewed-graph-html-http (${{ matrix.language }})"
+		}
+	}
+}
