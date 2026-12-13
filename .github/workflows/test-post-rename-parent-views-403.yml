@@ -1,0 +1,87 @@
+{
+	"name": "TEST ONLY - direct argument parents after rename FR/EN (exact private Minerva)",
+	"on": {
+		"push": {
+			"branches": [
+				"test/post-rename-parent-views-403"
+			]
+		}
+	},
+	"permissions": {
+		"contents": "read"
+	},
+	"jobs": {
+		"http": {
+			"runs-on": "ubuntu-24.04",
+			"timeout-minutes": 25,
+			"strategy": {
+				"fail-fast": false,
+				"matrix": {
+					"language": [
+						"fr",
+						"en"
+					]
+				}
+			},
+			"steps": [
+				{
+					"uses": "actions/checkout@v5",
+					"with": {
+						"repository": "wikidebates/wikidebates-mediawiki-farm",
+						"ref": "ea2355d0f476cde45f24b329e3b37f86021a0596",
+						"path": "farm",
+						"persist-credentials": false,
+						"submodules": false
+					}
+				},
+				{
+					"uses": "actions/checkout@v5",
+					"with": {
+						"ref": "4df3b593b4639e88267ee6f7ceb04e83f6dcbad3",
+						"path": "farm/skins/MinervaNeue",
+						"persist-credentials": false,
+						"submodules": false
+					}
+				},
+				{
+					"uses": "shivammathur/setup-php@v2",
+					"with": {
+						"php-version": "8.4",
+						"extensions": "mbstring, intl, xml, dom, pdo_sqlite, sqlite3, mysqli, curl",
+						"coverage": "none",
+						"tools": "composer:v2"
+					}
+				},
+				{
+					"name": "Verify exact combined candidate and private Minerva pins",
+					"run": "set -euo pipefail\ntest \"$(git rev-parse HEAD)\" = \"ea2355d0f476cde45f24b329e3b37f86021a0596\"\ntest \"$(git ls-tree HEAD skins/MinervaNeue | awk '{print $3}')\" = \"4df3b593b4639e88267ee6f7ceb04e83f6dcbad3\"\ntest \"$(git -C skins/MinervaNeue rev-parse HEAD)\" = \"4df3b593b4639e88267ee6f7ceb04e83f6dcbad3\"\ntest \"$(git ls-tree HEAD extensions/Wikidebates | awk '{print $3}')\" = \"ed674d8caaf1944a30b99ef9096417f2cec0bfc2\"\nexport GIT_TERMINAL_PROMPT=0\ncheckout_exact() {\n\tlocal path=\"$1\" url=\"$2\" sha=\"$3\"\n\t[[ \"$sha\" =~ ^[0-9a-f]{40}$ ]]\n\tgit init --quiet \"$path\"\n\tgit -C \"$path\" fetch --no-tags --depth=1 \"$url\" \"$sha\"\n\tgit -C \"$path\" checkout --quiet --detach FETCH_HEAD\n\ttest \"$(git -C \"$path\" rev-parse HEAD)\" = \"$sha\"\n\tprintf '%s: %s\\n' \"$path\" \"$sha\"\n}\ncheckout_exact skins/Vector https://github.com/wikidebates/wikidebates-mediawiki-vector.git \"$(git ls-tree HEAD skins/Vector | awk '{print $3}')\"\n# Exact private gitlink already checked out in this private repository.\ncheckout_exact extensions/MobileFrontend https://github.com/wikimedia/mediawiki-extensions-MobileFrontend.git \"$(git ls-tree HEAD extensions/MobileFrontend | awk '{print $3}')\"\n# Core must match the test-only exact candidate gitlink.\ncheckout_exact extensions/Wikidebates https://github.com/wikidebates/wikidebates-core.git \"$(git ls-tree HEAD extensions/Wikidebates | awk '{print $3}')\"\nprintf \"COORDINATED_CORE_PIN: %s\\n\" \"$(git -C extensions/Wikidebates rev-parse HEAD)\"\nprintf 'Farm: %s\\n' \"$(git rev-parse HEAD)\"",
+					"working-directory": "farm"
+				},
+				{
+					"name": "Install exact farm Composer dependencies",
+					"run": "composer install --no-interaction --prefer-dist --no-progress",
+					"working-directory": "farm"
+				},
+				{
+					"name": "Require real post-rename and editorial-link regression witnesses",
+					"env": {
+						"WD_GRAPH_HTTP_LANGUAGE": "${{ matrix.language }}"
+					},
+					"run": "python3 -B extensions/Wikidebates/tests/argumentGraphWakeup.py\nbash tests/ci/reviewed-graph-html-http.sh\ngrep -Fxq \"OK: $WD_GRAPH_HTTP_LANGUAGE real no-SMW recent graph ranking, human order, save/repair, rename/redirect, delete and restore fence\" \"$RUNNER_TEMP/reviewed-graph-http-$WD_GRAPH_HTTP_LANGUAGE.log\"\ngrep -Fxq \"WD_ARGUMENT_LINK_HTTP_COMPLETE $WD_GRAPH_HTTP_LANGUAGE 6\" \"$RUNNER_TEMP/reviewed-graph-http-$WD_GRAPH_HTTP_LANGUAGE.log\"\ngrep -Fxq \"WD_POST_MOVE_RENOTIFY_HTTP=PASS\" \"$RUNNER_TEMP/reviewed-graph-http-$WD_GRAPH_HTTP_LANGUAGE.log\"\ngrep -Fxq \"WD_POST_RENAME_PARENT_VIEWS_HTTP=PASS\" \"$RUNNER_TEMP/reviewed-graph-http-$WD_GRAPH_HTTP_LANGUAGE.log\"\necho \"POST_MOVE_FIRST_VIEW_HTTP=PASS\"",
+					"working-directory": "farm"
+				},
+				{
+					"name": "Retain HTTP measurements and diagnostics",
+					"if": "${{ always() }}",
+					"uses": "actions/upload-artifact@v7.0.2",
+					"with": {
+						"name": "private-reviewed-graph-http-${{ matrix.language }}",
+						"path": "${{ runner.temp }}/reviewed-graph-http-${{ matrix.language }}.log",
+						"if-no-files-found": "warn"
+					}
+				}
+			],
+			"name": "reviewed-graph-html-http (${{ matrix.language }})"
+		}
+	}
+}
