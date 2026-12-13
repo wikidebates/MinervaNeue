@@ -1,0 +1,94 @@
+{
+	"name": "TEST ONLY - registered visitor latency on exact private Minerva 398",
+	"on": {
+		"push": {
+			"branches": [
+				"test/connected-visitor-cache-latency-398-private"
+			],
+			"paths": [
+				".github/workflows/test-visitor-cache-latency-398.yml"
+			]
+		}
+	},
+	"permissions": {
+		"contents": "read"
+	},
+	"jobs": {
+		"http": {
+			"runs-on": "ubuntu-24.04",
+			"timeout-minutes": 25,
+			"strategy": {
+				"fail-fast": false,
+				"matrix": {
+					"language": [
+						"fr",
+						"en"
+					],
+					"device": [
+						"android"
+					]
+				}
+			},
+			"steps": [
+				{
+					"uses": "actions/checkout@v5",
+					"with": {
+						"repository": "wikidebates/wikidebates-mediawiki-farm",
+						"ref": "871ed68ea875001c44d2493cc4c3da7a47a70af3",
+						"path": "farm",
+						"persist-credentials": false,
+						"submodules": false
+					}
+				},
+				{
+					"uses": "actions/checkout@v5",
+					"with": {
+						"ref": "4df3b593b4639e88267ee6f7ceb04e83f6dcbad3",
+						"path": "farm/skins/MinervaNeue",
+						"persist-credentials": false,
+						"submodules": false
+					}
+				},
+				{
+					"uses": "shivammathur/setup-php@v2",
+					"with": {
+						"php-version": "8.4",
+						"extensions": "mbstring, intl, xml, dom, pdo_sqlite, sqlite3, mysqli, curl",
+						"coverage": "none",
+						"tools": "composer:v2"
+					}
+				},
+				{
+					"name": "Verify exact disposable Farm, installed Core and unchanged private skin",
+					"run": "set -euo pipefail\ntest \"$(git rev-parse HEAD)\" = \"871ed68ea875001c44d2493cc4c3da7a47a70af3\"\ntest \"$(git ls-tree HEAD skins/MinervaNeue | awk '{print $3}')\" = \"4df3b593b4639e88267ee6f7ceb04e83f6dcbad3\"\ntest \"$(git -C skins/MinervaNeue rev-parse HEAD)\" = \"4df3b593b4639e88267ee6f7ceb04e83f6dcbad3\"\ntest \"$(git ls-tree HEAD extensions/Wikidebates | awk '{print $3}')\" = \"eadfe0fed3adaba822fb92c20c168964aab71fb7\"\nexport GIT_TERMINAL_PROMPT=0\ncheckout_exact() {\n\tlocal path=\"$1\" url=\"$2\" sha=\"$3\"\n\t[[ \"$sha\" =~ ^[0-9a-f]{40}$ ]]\n\tgit init --quiet \"$path\"\n\tgit -C \"$path\" fetch --no-tags --depth=1 \"$url\" \"$sha\"\n\tgit -C \"$path\" checkout --quiet --detach FETCH_HEAD\n\ttest \"$(git -C \"$path\" rev-parse HEAD)\" = \"$sha\"\n\tprintf '%s: %s\\n' \"$path\" \"$sha\"\n}\ncheckout_exact skins/Vector https://github.com/wikidebates/wikidebates-mediawiki-vector.git \"$(git ls-tree HEAD skins/Vector | awk '{print $3}')\"\n# Exact private gitlink already checked out in this private repository.\ncheckout_exact extensions/MobileFrontend https://github.com/wikimedia/mediawiki-extensions-MobileFrontend.git \"$(git ls-tree HEAD extensions/MobileFrontend | awk '{print $3}')\"\n# Core must match the installed baseline gitlink.\ncheckout_exact extensions/Wikidebates https://github.com/wikidebates/wikidebates-core.git \"$(git ls-tree HEAD extensions/Wikidebates | awk '{print $3}')\"\nprintf \"INSTALLED_CORE_PIN: %s\\n\" \"$(git -C extensions/Wikidebates rev-parse HEAD)\"\nprintf 'Farm: %s\\n' \"$(git rev-parse HEAD)\"",
+					"working-directory": "farm"
+				},
+				{
+					"name": "Install exact farm Composer dependencies",
+					"run": "composer install --no-interaction --prefer-dist --no-progress",
+					"working-directory": "farm"
+				},
+				{
+					"name": "Measure registered native sessions without sharing anonymous HTML",
+					"env": {
+						"WD_GRAPH_HTTP_LANGUAGE": "${{ matrix.language }}",
+						"WD_TEST_VISITOR_DEVICE": "${{ matrix.device }}"
+					},
+					"run": "set -euo pipefail\ntest \"$(realpath \"$PWD\")\" = \"$(realpath \"$GITHUB_WORKSPACE/farm\")\"\ntest ! -e LocalSettings.php\nGITHUB_WORKSPACE=\"$PWD\" bash tests/ci/wd-visitor-cache-latency/run.sh\npython3 tests/ci/wd-visitor-cache-latency/summarize-connected.py \"$RUNNER_TEMP/wd-connected-$WD_GRAPH_HTTP_LANGUAGE-$WD_TEST_VISITOR_DEVICE.log\" \"$WD_GRAPH_HTTP_LANGUAGE\" \"$WD_TEST_VISITOR_DEVICE\"",
+					"working-directory": "farm"
+				},
+				{
+					"name": "Retain HTTP measurements and diagnostics",
+					"if": "${{ always() }}",
+					"uses": "actions/upload-artifact@v7.0.2",
+					"with": {
+						"name": "private-connected-${{ matrix.language }}-${{ matrix.device }}",
+						"path": "${{ runner.temp }}/wd-connected-${{ matrix.language }}-${{ matrix.device }}.log",
+						"if-no-files-found": "warn"
+					}
+				}
+			],
+			"name": "private-connected-cache (${{ matrix.language }}, ${{ matrix.device }})"
+		}
+	}
+}
