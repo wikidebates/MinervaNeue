@@ -31,7 +31,7 @@
 					"uses": "actions/checkout@v5",
 					"with": {
 						"repository": "wikidebates/wikidebates-mediawiki-farm",
-						"ref": "19bbf0b32d190a160d377b12ab48dee3d5690c37",
+						"ref": "1bfe5db60f0ba93c490aff676ca5d2b53a1d49fd",
 						"path": "farm",
 						"persist-credentials": false,
 						"submodules": false
@@ -57,7 +57,7 @@
 				},
 				{
 					"name": "Verify disposable Farm and exact private Minerva with candidate Core",
-					"run": "set -euo pipefail\ntest \"$(git rev-parse HEAD)\" = \"19bbf0b32d190a160d377b12ab48dee3d5690c37\"\ntest \"$(git ls-tree HEAD skins/MinervaNeue | awk '{print $3}')\" = \"4df3b593b4639e88267ee6f7ceb04e83f6dcbad3\"\ntest \"$(git -C skins/MinervaNeue rev-parse HEAD)\" = \"4df3b593b4639e88267ee6f7ceb04e83f6dcbad3\"\nexport GIT_TERMINAL_PROMPT=0\ncheckout_exact() {\n\tlocal path=\"$1\" url=\"$2\" sha=\"$3\"\n\t[[ \"$sha\" =~ ^[0-9a-f]{40}$ ]]\n\tgit init --quiet \"$path\"\n\tgit -C \"$path\" fetch --no-tags --depth=1 \"$url\" \"$sha\"\n\tgit -C \"$path\" checkout --quiet --detach FETCH_HEAD\n\ttest \"$(git -C \"$path\" rev-parse HEAD)\" = \"$sha\"\n\tprintf '%s: %s\\n' \"$path\" \"$sha\"\n}\ncheckout_exact skins/Vector https://github.com/wikidebates/wikidebates-mediawiki-vector.git \"$(git ls-tree HEAD skins/Vector | awk '{print $3}')\"\n# Exact private gitlink already checked out in this private repository.\ncheckout_exact extensions/MobileFrontend https://github.com/wikimedia/mediawiki-extensions-MobileFrontend.git \"$(git ls-tree HEAD extensions/MobileFrontend | awk '{print $3}')\"\n# Exact candidate Core in this disposable test only.\ncheckout_exact extensions/Wikidebates https://github.com/wikidebates/wikidebates-core.git \"24c57e1428c78f92159a6de2f8dc50e34b7ec266\"\nprintf \"COORDINATED_CORE_PIN: %s\\n\" \"$(git -C extensions/Wikidebates rev-parse HEAD)\"\nprintf 'Farm: %s\\n' \"$(git rev-parse HEAD)\"",
+					"run": "set -euo pipefail\ntest \"$(git rev-parse HEAD)\" = \"1bfe5db60f0ba93c490aff676ca5d2b53a1d49fd\"\ntest \"$(git ls-tree HEAD skins/MinervaNeue | awk '{print $3}')\" = \"4df3b593b4639e88267ee6f7ceb04e83f6dcbad3\"\ntest \"$(git -C skins/MinervaNeue rev-parse HEAD)\" = \"4df3b593b4639e88267ee6f7ceb04e83f6dcbad3\"\nexport GIT_TERMINAL_PROMPT=0\ncheckout_exact() {\n\tlocal path=\"$1\" url=\"$2\" sha=\"$3\"\n\t[[ \"$sha\" =~ ^[0-9a-f]{40}$ ]]\n\tgit init --quiet \"$path\"\n\tgit -C \"$path\" fetch --no-tags --depth=1 \"$url\" \"$sha\"\n\tgit -C \"$path\" checkout --quiet --detach FETCH_HEAD\n\ttest \"$(git -C \"$path\" rev-parse HEAD)\" = \"$sha\"\n\tprintf '%s: %s\\n' \"$path\" \"$sha\"\n}\ncheckout_exact skins/Vector https://github.com/wikidebates/wikidebates-mediawiki-vector.git \"$(git ls-tree HEAD skins/Vector | awk '{print $3}')\"\n# Exact private gitlink already checked out in this private repository.\ncheckout_exact extensions/MobileFrontend https://github.com/wikimedia/mediawiki-extensions-MobileFrontend.git \"$(git ls-tree HEAD extensions/MobileFrontend | awk '{print $3}')\"\n# Exact candidate Core in this disposable test only.\ncheckout_exact extensions/Wikidebates https://github.com/wikidebates/wikidebates-core.git \"c48cc3a2fc2bd06c2bb0799ab4da4d6967a203e3\"\nprintf \"COORDINATED_CORE_PIN: %s\\n\" \"$(git -C extensions/Wikidebates rev-parse HEAD)\"\nprintf 'Farm: %s\\n' \"$(git rev-parse HEAD)\"",
 					"working-directory": "farm"
 				},
 				{
@@ -66,15 +66,17 @@
 					"working-directory": "farm"
 				},
 				{
-					"name": "Retained HTML derivation on exact private Minerva after native expiry",
+					"name": "Retained Reading derivation and real native visibility/save events",
 					"env": {
 						"WD_GRAPH_HTTP_LANGUAGE": "${{ matrix.language }}",
 						"WD_TEST_INDEPENDENT_FILE_DEADLINE": "1",
 						"WD_TEST_PARENT_FILE_RETENTION": "1",
 						"WD_TEST_READING_RETAINED_HTML": "1",
-						"WD_TEST_INDIRECT_FILE_RETENTION": "1"
+						"WD_TEST_INDIRECT_FILE_RETENTION": "1",
+						"WD_TEST_DURABLE_PUBLIC_SCOPE": "1",
+						"WD_TEST_READING_RETAINED_SECURITY": "1"
 					},
-					"run": "set -euo pipefail\ntest \"$(realpath \"$PWD\")\" = \"$(realpath \"$GITHUB_WORKSPACE/farm\")\"\ntest ! -e LocalSettings.php\nGITHUB_WORKSPACE=\"$PWD\" bash tests/ci/test-shared-reading-file-first-398.sh\ngrep -Fxq 'WD_READING_RETAINED_HTML=PASS' \"$RUNNER_TEMP/reviewed-graph-http-$WD_GRAPH_HTTP_LANGUAGE.log\"\n",
+					"run": "set -euo pipefail\ntest \"$(realpath \"$PWD\")\" = \"$(realpath \"$GITHUB_WORKSPACE/farm\")\"\ntest ! -e LocalSettings.php\nGITHUB_WORKSPACE=\"$PWD\" bash tests/ci/test-shared-reading-file-first-398.sh\ngrep -Fxq 'WD_READING_RETAINED_HTML=PASS' \"$RUNNER_TEMP/reviewed-graph-http-$WD_GRAPH_HTTP_LANGUAGE.log\"\ngrep -Fxq 'WD_READING_RETAINED_SECURITY=PASS' \"$RUNNER_TEMP/reviewed-graph-http-$WD_GRAPH_HTTP_LANGUAGE.log\"\n",
 					"working-directory": "farm"
 				},
 				{
