@@ -71,7 +71,8 @@
 						"WD_GRAPH_HTTP_LANGUAGE": "${{ matrix.language }}",
 						"WD_TEST_INDEPENDENT_FILE_DEADLINE": "1",
 						"WD_TEST_PARENT_FILE_RETENTION": "1",
-						"WD_TEST_READING_RETAINED_HTML": "1"
+						"WD_TEST_READING_RETAINED_HTML": "1",
+						"WD_TEST_INDIRECT_FILE_RETENTION": "1"
 					},
 					"run": "set -euo pipefail\ntest \"$(realpath \"$PWD\")\" = \"$(realpath \"$GITHUB_WORKSPACE/farm\")\"\ntest ! -e LocalSettings.php\nGITHUB_WORKSPACE=\"$PWD\" bash tests/ci/test-shared-reading-file-first-398.sh\ngrep -Fxq 'WD_READING_RETAINED_HTML=PASS' \"$RUNNER_TEMP/reviewed-graph-http-$WD_GRAPH_HTTP_LANGUAGE.log\"\n",
 					"working-directory": "farm"
