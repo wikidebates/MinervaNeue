@@ -56,6 +56,22 @@ echo "FARM $farm_sha"
 echo "PINNED_MINERVA $pinned"
 echo "CANDIDATE_MINERVA $(git -C "$fork" rev-parse HEAD)"
 
+# PR #40 shortened the drawer to 100 ms. The Farm gitlink may already
+# contain that migration: derive the historical expectation from its exact
+# commit ancestry, never from the browser result or the CSS under test.
+menu_migration=6c11027490ccc4c3b2bee03cfbcf070306e4b88e
+git -C "$fork" cat-file -e "$menu_migration^{commit}"
+if git -C "$fork" merge-base --is-ancestor "$menu_migration" "$pinned"; then
+	pinned_menu_ms=100
+else
+	status=$?
+	if [[ "$status" != 1 ]]; then
+		exit "$status"
+	fi
+	pinned_menu_ms=250
+fi
+echo "PINNED_MENU_TRANSITION_MS $pinned_menu_ms"
+
 # Exact gitlinks, never remote branch heads. No private repo cloned from the farm.
 # PageForms now owns the former VEForAll interfaces. Prefer the integrated
 # provider when present, as on the deployed Farm; keep old snapshots testable.
@@ -200,6 +216,10 @@ fi
 
 run_mobile_browser() {
 	local mode="$1"
+	local expected_menu_ms=100
+	if [[ "$mode" == "pinned" ]]; then
+		expected_menu_ms="$pinned_menu_ms"
+	fi
 	if [[ "${MINERVA_CI_BROWSER:-chromium}" == "webkit" ]]; then
 		# Only the test script is bind-mounted read-only; the browser shares
 		# the host loopback interface to reach the disposable PHP server.
@@ -208,12 +228,14 @@ run_mobile_browser() {
 			-e GITHUB_ACTIONS=true \
 			-e GITHUB_REPOSITORY=wikidebates/MinervaNeue \
 			-e MINERVA_CI_MODE="$mode" \
+			-e MINERVA_CI_EXPECTED_MENU_MS="$expected_menu_ms" \
 			-e MINERVA_CI_BROWSER=webkit \
 			-v "$fork/tests/ci/privateMobileBrowser.py:/tests/privateMobileBrowser.py:ro" \
 			"$webkit_image" sh -c \
 			"python -m pip install --disable-pip-version-check --no-input --no-cache-dir 'playwright==1.56.0' && python /tests/privateMobileBrowser.py"
 	else
 		timeout --signal=TERM --kill-after=5s 180s env MINERVA_CI_MODE="$mode" \
+			MINERVA_CI_EXPECTED_MENU_MS="$expected_menu_ms" \
 			"$lab/playwright-env/bin/python" "$fork/tests/ci/privateMobileBrowser.py"
 	fi
 }

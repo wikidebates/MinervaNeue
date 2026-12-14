@@ -100,7 +100,10 @@ def check_main_menu_transition(page):
 				parseFloat(value) * (value.endsWith('ms') ? 1 : 1000)];
 		}));
 	}""")
-	expected = 250 if MODE == "pinned" else 100
+	expected = int(os.environ["MINERVA_CI_EXPECTED_MENU_MS"])
+	require((MODE == "candidate" and expected == 100) or
+		(MODE == "pinned" and expected in (100, 250)),
+		"Unexpected declared transition contract for " + MODE)
 	require(all(abs(durations.get(prop, -1) - expected) < 0.1
 		for prop in ("opacity", "visibility", "transform")),
 		"Unexpected computed menu transitions: " + json.dumps(durations))
