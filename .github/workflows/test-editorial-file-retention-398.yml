@@ -1,0 +1,88 @@
+{
+	"name": "TEST ONLY - editorial file retention on unchanged private Minerva",
+	"on": {
+		"push": {
+			"branches": [
+				"test/398-editorial-file-retention"
+			],
+			"paths": [
+				".github/workflows/test-editorial-file-retention-398.yml"
+			]
+		}
+	},
+	"permissions": {
+		"contents": "read"
+	},
+	"jobs": {
+		"interlanguage": {
+			"runs-on": "ubuntu-24.04",
+			"timeout-minutes": 35,
+			"services": {
+				"mariadb": {
+					"image": "mariadb:10.11",
+					"env": {
+						"MARIADB_ROOT_PASSWORD": "ci-only-disposable-db"
+					},
+					"ports": [
+						"3306:3306"
+					],
+					"options": "--health-cmd=\"healthcheck.sh --connect --innodb_initialized\" --health-interval=10s --health-timeout=5s --health-retries=12"
+				}
+			},
+			"steps": [
+				{
+					"uses": "actions/checkout@v7.0.1",
+					"with": {
+						"repository": "wikidebates/wikidebates-mediawiki-farm",
+						"ref": "920456525b39a9bbd3fb8804e155eb8956df245e",
+						"path": "farm",
+						"persist-credentials": false,
+						"submodules": false
+					}
+				},
+				{
+					"uses": "actions/checkout@v7.0.1",
+					"with": {
+						"ref": "4df3b593b4639e88267ee6f7ceb04e83f6dcbad3",
+						"path": "farm/skins/MinervaNeue",
+						"persist-credentials": false,
+						"submodules": false
+					}
+				},
+				{
+					"name": "Verify exact pins and initialize public dependencies",
+					"run": "set -euo pipefail\ntest \"$(git rev-parse HEAD)\" = \"920456525b39a9bbd3fb8804e155eb8956df245e\"\ntest \"$(git ls-tree HEAD skins/MinervaNeue | awk '{print $3}')\" = \"4df3b593b4639e88267ee6f7ceb04e83f6dcbad3\"\ntest \"$(git -C skins/MinervaNeue rev-parse HEAD)\" = \"4df3b593b4639e88267ee6f7ceb04e83f6dcbad3\"\nfor path in extensions/Interlanguage extensions/WikiSEO extensions/Wikidebates skins/Vector; do\n\texpected=$(git ls-files --stage -- \"$path\" | awk '$1 == \"160000\" {print $2}')\n\ttest -n \"$expected\"\n\tgit -c 'url.https://github.com/.insteadOf=git@github.com:' submodule update --init --depth 1 -- \"$path\"\n\ttest \"$(git -C \"$path\" rev-parse HEAD)\" = \"$expected\"\n\ttest -z \"$(git -C \"$path\" status --porcelain)\"\ndone\ngit -c 'url.https://github.com/wikimedia/mediawiki-extensions-MobileFrontend.git.insteadOf=https://gerrit.wikimedia.org/r/mediawiki/extensions/MobileFrontend' submodule update --init --depth 1 -- extensions/MobileFrontend\ntest \"$(git -C extensions/MobileFrontend rev-parse HEAD)\" = \"$(git ls-files --stage -- extensions/MobileFrontend | awk '$1 == \"160000\" {print $2}')\"\necho 'Testing exact unchanged private Minerva gitlink in private CI.'",
+					"working-directory": "farm"
+				},
+				{
+					"uses": "shivammathur/setup-php@v2",
+					"with": {
+						"php-version": "8.4",
+						"coverage": "none",
+						"extensions": "mysqli, intl, mbstring",
+						"tools": "composer:v2"
+					}
+				},
+				{
+					"name": "Install the farm's pinned Composer dependencies",
+					"run": "composer install --no-interaction --prefer-dist --no-progress",
+					"working-directory": "farm"
+				},
+				{
+					"name": "Check integration shell and maintenance PHP syntax",
+					"run": "bash -n tests/ci/interlanguage-integration.sh\nphp -l ops/interlanguage/cleanupMappings.php\nphp -l ops/interlanguage/configureApiRoutes.php\nphp -l ops/interlanguage/privatePairSource.php",
+					"working-directory": "farm"
+				},
+				{
+					"name": "Verify Interlanguage and hreflang on six disposable editions",
+					"env": {
+						"INTERLANGUAGE_CI_DB_PASSWORD": "ci-only-disposable-db",
+						"WD_EDITORIAL_CACHE_LAB": "1"
+					},
+					"run": "set -euo pipefail\ntest \"$GITHUB_REF_NAME\" = \"test/398-editorial-file-retention\"\ntest \"$(git rev-parse HEAD)\" = \"920456525b39a9bbd3fb8804e155eb8956df245e\"\ntest \"$(git -C skins/MinervaNeue rev-parse HEAD)\" = \"4df3b593b4639e88267ee6f7ceb04e83f6dcbad3\"\nGITHUB_HEAD_REF=\"$GITHUB_REF_NAME\" bash tests/ci/interlanguage-integration.sh | tee \"$RUNNER_TEMP/editorial-private-398.log\"\ngrep -Fxq 'WD_EDITORIAL_FILE_RETENTION_HTTP=PASS' \"$RUNNER_TEMP/editorial-private-398.log\"",
+					"working-directory": "farm"
+				}
+			]
+		}
+	}
+}
