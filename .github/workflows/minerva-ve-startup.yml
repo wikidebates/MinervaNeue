@@ -26,7 +26,7 @@
 					"uses": "actions/checkout@v5",
 					"with": {
 						"repository": "wikidebates/wikidebates-core",
-						"ref": "b3ce354ab5085df20bcf30ac16530aa69ca1dd80",
+						"ref": "f0de935193402c6769ea89418cffabe3183192d2",
 						"path": ".ve-lab/core",
 						"persist-credentials": false
 					}
