@@ -26,7 +26,7 @@
 					"uses": "actions/checkout@v5",
 					"with": {
 						"repository": "wikidebates/wikidebates-core",
-						"ref": "badaea544b40554165b3a97f2e608a8eccdf9a16",
+						"ref": "b3ce354ab5085df20bcf30ac16530aa69ca1dd80",
 						"path": ".ve-lab/core",
 						"persist-credentials": false
 					}
@@ -101,11 +101,21 @@
 					"name": "Verify lazy editor startup, real mobile window manager and save",
 					"env": {
 						"MW_INSTALL_PATH": "${{ github.workspace }}/.ve-lab/mediawiki",
-						"WD_VE_DISPOSABLE": "1"
+						"WD_VE_DISPOSABLE": "1",
+						"WD_VE_LANG": "${{ matrix.language }}"
 					},
 					"run": "bash .ve-lab/core/tests/minervaVisualEditorHttp/run.sh"
 				}
-			]
+			],
+			"strategy": {
+				"fail-fast": false,
+				"matrix": {
+					"language": [
+						"en",
+						"fr"
+					]
+				}
+			}
 		}
 	}
 }
