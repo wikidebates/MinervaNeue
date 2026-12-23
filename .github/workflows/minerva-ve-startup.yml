@@ -1,5 +1,5 @@
 {
-	"name": "Private Minerva PageForms VisualEditor startup",
+	"name": "Private Minerva PageForms integrated VisualEditor startup",
 	"on": {
 		"pull_request": {
 			"paths": [
@@ -26,7 +26,7 @@
 					"uses": "actions/checkout@v5",
 					"with": {
 						"repository": "wikidebates/wikidebates-core",
-						"ref": "36724b6512af6812a4e065e1f971f4bcf72181a8",
+						"ref": "badaea544b40554165b3a97f2e608a8eccdf9a16",
 						"path": ".ve-lab/core",
 						"persist-credentials": false
 					}
@@ -44,7 +44,7 @@
 					"uses": "actions/checkout@v5",
 					"with": {
 						"repository": "wikidebates/wikidebates-mediawiki-farm",
-						"ref": "ede8c61fc9889979088e580a4f4321f729ed5eb3",
+						"ref": "d20ffb75996a5514b2e9cfe66c1b12e54e670052",
 						"path": ".ve-lab/farm",
 						"sparse-checkout": "extensions/PageFormsWikidebates",
 						"persist-credentials": false
@@ -53,7 +53,7 @@
 				{
 					"name": "Mount exact private Minerva from this checkout",
 					"env": {
-						"PINNED_MINERVA": "16bba70ec4c868f98bb55f9e6c3c8e1603848f30"
+						"PINNED_MINERVA": "4d80fbeddd7944b4cdeffaa5eda77196bf01d584"
 					},
 					"run": "set -euo pipefail\ngit cat-file -e \"$PINNED_MINERVA^{commit}\"\ngit worktree add --quiet --detach .ve-lab/mediawiki/skins/MinervaNeue \"$PINNED_MINERVA\"\ntest \"$(git -C .ve-lab/mediawiki/skins/MinervaNeue rev-parse HEAD)\" = \"$PINNED_MINERVA\""
 				},
@@ -70,19 +70,10 @@
 					"uses": "actions/checkout@v5",
 					"with": {
 						"repository": "wikimedia/mediawiki-extensions-VisualEditor",
-						"ref": "2776e03e7edfb086897bbfeca9913df6770aeed0",
+						"ref": "5d5d9fd73b6f53be3d618d3c097580bac8905565",
 						"path": ".ve-lab/mediawiki/extensions/VisualEditor",
 						"persist-credentials": false,
 						"submodules": "recursive"
-					}
-				},
-				{
-					"uses": "actions/checkout@v5",
-					"with": {
-						"repository": "wikidebates/wikidebates-veforall",
-						"ref": "87ce2e44c73cf14f2602bec24dcacd30c7d8488c",
-						"path": ".ve-lab/mediawiki/extensions/VEForAll",
-						"persist-credentials": false
 					}
 				},
 				{
@@ -103,8 +94,8 @@
 					}
 				},
 				{
-					"name": "Prepare real private Minerva / PageForms / VEForAll lab",
-					"run": "set -euo pipefail\nbash -n .ve-lab/core/tests/minervaVisualEditorHttp/run.sh\nnode --check .ve-lab/core/tests/minervaVisualEditorHttp/browser.cjs\nmv .ve-lab/farm/extensions/PageFormsWikidebates .ve-lab/mediawiki/extensions/\ncomposer install --working-dir=.ve-lab/mediawiki --no-interaction --prefer-dist --no-progress\nnpm ci --prefix .ve-lab/core/tests --ignore-scripts\nnode --test .ve-lab/core/tests/js/minerva-ve-startup.test.cjs\nnode .ve-lab/core/tests/node_modules/playwright-core/cli.js install --with-deps chromium"
+					"name": "Prepare private Minerva / integrated PageForms visual editor lab",
+					"run": "set -euo pipefail\nbash -n .ve-lab/core/tests/minervaVisualEditorHttp/run.sh\nnode --check .ve-lab/core/tests/minervaVisualEditorHttp/browser.cjs\nmv .ve-lab/farm/extensions/PageFormsWikidebates .ve-lab/mediawiki/extensions/\ncomposer install --working-dir=.ve-lab/mediawiki --no-interaction --prefer-dist --no-progress\nnpm ci --prefix .ve-lab/core/tests --ignore-scripts\nnode --test .ve-lab/core/tests/js/minerva-ve-preload.test.cjs\nnode .ve-lab/core/tests/node_modules/playwright-core/cli.js install --with-deps chromium"
 				},
 				{
 					"name": "Verify lazy editor startup, real mobile window manager and save",
