@@ -228,6 +228,98 @@ def check_section_heading_geometry(page):
 	print("PASS native H2 geometry before/after mobile initialization", flush=True)
 
 
+def check_closed_section_spacing(page):
+	"""Measure cumulative H2 positions across the real legacy section states."""
+	result = page.evaluate("""() => {
+		const root = document.documentElement;
+		const originalClass = root.className;
+		const parent = document.querySelector('#content .content .mw-parser-output') ||
+			document.querySelector('#content .mw-parser-output');
+		if (!parent) throw new Error('Missing Minerva content fixture host');
+		const headings = [], blocks = [];
+		const names = ['Résumé', 'Citations', 'Références', 'Justifications', 'Objections', 'Débat parent'];
+		for (const name of names) {
+			const heading = document.createElement('h2');
+			heading.className = 'section-heading';
+			heading.setAttribute('onclick', 'mfTempOpenSection(1)');
+			heading.innerHTML = '<span class="indicator mf-icon mf-icon-expand mf-icon--small"></span>' +
+				'<span class="mw-headline"></span>';
+			heading.lastElementChild.textContent = name;
+			const block = document.createElement('section');
+			block.className = 'mf-section-1 collapsible-block';
+			block.innerHTML = '<p>Section contents must not be visible before initialization.</p>' +
+				'<p>Another paragraph that would otherwise move all following sections.</p>';
+			parent.append(heading, block);
+			headings.push(heading);
+			blocks.push(block);
+		}
+		const capture = () => ({
+			positions: headings.map(h => h.getBoundingClientRect().top - headings[0].getBoundingClientRect().top),
+			heights: blocks.map(b => b.getBoundingClientRect().height),
+			display: getComputedStyle(blocks[0]).display,
+			visibility: getComputedStyle(blocks[0]).contentVisibility
+		});
+		const reset = () => {
+			headings.forEach(h => {
+				h.classList.remove('collapsible-heading', 'open-block');
+				h.setAttribute('onclick', 'mfTempOpenSection(1)');
+			});
+			blocks.forEach(b => {
+				b.classList.remove('collapsible-block-js', 'open-block');
+				b.removeAttribute('hidden');
+			});
+		};
+		const initialize = () => {
+			headings.forEach(h => {
+				h.removeAttribute('onclick');
+				h.classList.add('collapsible-heading');
+			});
+			blocks.forEach(b => {
+				b.classList.add('collapsible-block-js');
+				b.setAttribute('hidden', 'until-found');
+			});
+		};
+		try {
+			root.classList.remove('client-nojs', 'mf-expand-sections-clientpref-1');
+			root.classList.add('client-js', 'mf-expand-sections-clientpref-0');
+			const before = capture();
+			// Reproduce MobileFrontend's original initial display:none
+			// independently of the candidate override, for comparison.
+			blocks.forEach(b => b.style.setProperty('display', 'none', 'important'));
+			const oldBefore = capture();
+			blocks.forEach(b => b.style.removeProperty('display'));
+			initialize();
+			const after = capture();
+			blocks[0].removeAttribute('hidden');
+			blocks[0].classList.add('open-block');
+			headings[0].classList.add('open-block');
+			const opened = capture();
+			reset();
+			root.classList.replace('mf-expand-sections-clientpref-0', 'mf-expand-sections-clientpref-1');
+			const expanded = capture();
+			root.classList.replace('client-js', 'client-nojs');
+			const nojs = capture();
+			return {before, oldBefore, after, opened, expanded, nojs,
+				supports: CSS.supports('content-visibility', 'hidden'), width: innerWidth};
+		} finally {
+			root.className = originalClass;
+			headings.forEach(h => h.remove());
+			blocks.forEach(b => b.remove());
+		}
+	}""")
+	print("CLOSED SECTION SPACING " + json.dumps(result), flush=True)
+	require(all(abs(a - b) <= 1 for a, b in zip(
+		result["before"]["positions"], result["after"]["positions"])),
+		"Collapsed headings shifted vertically during initialization: " + json.dumps(result))
+	require(all(h <= 1 for mode in ("before", "after") for h in result[mode]["heights"]),
+		"A closed section occupies content height: " + json.dumps(result))
+	require(result["opened"]["heights"][0] > 1 and
+		result["opened"]["positions"][1] > result["after"]["positions"][1],
+		"Opened section did not reveal its content: " + json.dumps(result))
+	require(all(h > 1 for mode in ("expanded", "nojs") for h in result[mode]["heights"]),
+		"Expanded preference or no-JS content is hidden: " + json.dumps(result))
+
+
 def run_device(browser_type, device, engine):
 	browser = browser_type.launch(headless=True)
 	context = browser.new_context(**device)
@@ -256,6 +348,7 @@ def run_device(browser_type, device, engine):
 		check_main_menu_transition(page)
 		if MODE == "candidate":
 			check_section_heading_geometry(page)
+			check_closed_section_spacing(page)
 		# The old pinned skin may still contain the regression; require the
 		# corrected behavior from the candidate, not the historical baseline.
 		if MODE == "candidate":
