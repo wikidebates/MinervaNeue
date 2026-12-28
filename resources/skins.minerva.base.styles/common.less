@@ -650,6 +650,22 @@ a.removeButton {
 		display: none;
 	}
 }
+/* Match the layout box of MobileFrontend's hidden="until-found" sections
+ * from the first paint. The initial display:none collapses the adjacent
+ * H2 margins together; once JavaScript inserts a hidden layout box those
+ * margins separate and all subsequent closed headings shift vertically.
+ * Keep the original display:none fallback on browsers without
+ * content-visibility, and preserve the browser's find-in-page behavior. */
+@supports ( content-visibility: hidden ) {
+	@media all and ( max-width: @max-width-breakpoint-tablet ) {
+		.client-js:not( .mf-expand-sections-clientpref-1 ) h2.section-heading[onclick] + .collapsible-block:not( .collapsible-block-js ),
+		.client-js:not( .mf-expand-sections-clientpref-1 ) h2.section-heading + .collapsible-block-js[hidden="until-found"] {
+			display: block;
+			content-visibility: hidden;
+			clear: left;
+		}
+	}
+}
 /* Native editable H2: keep the title and editor geometry stable before and
  * after MobileFrontend initializes the toggle. */
 .client-js h2.section-heading[onclick].wk-native-editable-section > .mw-headline,
