@@ -133,6 +133,101 @@ def check_main_menu_transition(page):
 		flush=True)
 
 
+def check_section_heading_geometry(page):
+	"""Keep the server-rendered native H2 stable when MobileFrontend initializes."""
+	result = page.evaluate("""() => {
+		const root = document.documentElement;
+		const originalClass = root.className;
+		const parent = document.querySelector('#content .content .mw-parser-output') ||
+			document.querySelector('#content .mw-parser-output');
+		if (!parent) throw new Error('Missing Minerva content fixture host');
+		const style = document.createElement('style');
+		// The production site supplies these low-specificity presentation rules
+		// in site.styles; the disposable wiki does not have those wiki pages.
+		style.textContent = `
+			:where(.wd-h2-geometry).wk-icon-before {
+				position: relative; --wd-icon-left: 0px; --wd-icon-size: 17px;
+			}
+			:where(.wd-h2-geometry).wk-icon-before::before {
+				content: ""; position: absolute; left: var(--wd-icon-left);
+				width: 17px; height: 21px;
+			}
+			:where(.wd-h2-geometry) .bouton-modifier {
+				white-space: nowrap; padding-left: 4px;
+			}
+			:where(.wd-h2-geometry) .bouton-modifier a {
+				display: inline-block; font-size: 0;
+			}
+		`;
+		document.head.append(style);
+		const heading = document.createElement('h2');
+		heading.className = 'wd-h2-geometry section-heading wk-icon-before wk-native-editable-section';
+		heading.setAttribute('onclick', 'mfTempOpenSection(1)');
+		heading.innerHTML = '<span class="indicator mf-icon mf-icon-expand mf-icon--small"></span>' +
+			'<span class="mw-headline">A long section heading that wraps on a narrow phone</span>' +
+			'<span class="bouton-modifier wk-native-section-editor"><a href="#geometry">&nbsp;</a></span>';
+		parent.append(heading);
+		const headline = heading.querySelector('.mw-headline');
+		const editor = heading.querySelector('.wk-native-section-editor');
+		const rect = node => {
+			const box = node.getBoundingClientRect();
+			return [box.x, box.y, box.width, box.height];
+		};
+		const capture = () => ({
+			heading: rect(heading), title: rect(headline), editor: rect(editor),
+			iconLeft: getComputedStyle(heading, '::before').left,
+			fontSize: getComputedStyle(heading).fontSize,
+			lineHeight: getComputedStyle(heading).lineHeight,
+			link: getComputedStyle(editor.firstElementChild).display
+		});
+		const reset = () => {
+			heading.classList.remove('collapsible-heading', 'open-block');
+			heading.setAttribute('onclick', 'mfTempOpenSection(1)');
+		};
+		const initialize = open => {
+			heading.removeAttribute('onclick');
+			heading.classList.add('collapsible-heading');
+			heading.classList.toggle('open-block', open);
+		};
+		try {
+			const samples = {};
+			for (const open of [false, true]) {
+				root.classList.remove('client-nojs', 'mf-expand-sections-clientpref-0',
+					'mf-expand-sections-clientpref-1');
+				root.classList.add('client-js', 'mf-expand-sections-clientpref-' + Number(open));
+				reset();
+				const before = capture();
+				initialize(open);
+				samples[open ? 'expanded' : 'collapsed'] = {before, after: capture()};
+			}
+			reset();
+			root.classList.remove('client-js');
+			root.classList.add('client-nojs');
+			samples.nojs = capture();
+			return samples;
+		} finally {
+			root.className = originalClass;
+			heading.remove();
+			style.remove();
+		}
+	}""")
+	for mode in ("collapsed", "expanded"):
+		before, after = result[mode]["before"], result[mode]["after"]
+		require(before["iconLeft"] == after["iconLeft"] == "24px",
+			"Section icon moved during " + mode + " initialization: " + json.dumps(result))
+		require(before["fontSize"] == after["fontSize"] and before["lineHeight"] == after["lineHeight"],
+			"Section typography changed during initialization: " + json.dumps(result))
+		for element in ("heading", "title", "editor"):
+			require(all(abs(a - b) <= 1 for a, b in zip(before[element], after[element])),
+				"Section " + element + " shifted during " + mode + " initialization: " + json.dumps(result))
+		expected = "none" if mode == "collapsed" else "inline-block"
+		require(before["link"] == after["link"] == expected,
+			"Section edit control changed visibility: " + json.dumps(result))
+	require(result["nojs"]["link"] != "none" and result["nojs"]["iconLeft"] == "0px",
+		"No-JS section should retain its edit link and unshifted icon: " + json.dumps(result))
+	print("PASS native H2 geometry before/after mobile initialization", flush=True)
+
+
 def run_device(browser_type, device, engine):
 	browser = browser_type.launch(headless=True)
 	context = browser.new_context(**device)
@@ -159,6 +254,8 @@ def run_device(browser_type, device, engine):
 		)
 
 		check_main_menu_transition(page)
+		if MODE == "candidate":
+			check_section_heading_geometry(page)
 		# The old pinned skin may still contain the regression; require the
 		# corrected behavior from the candidate, not the historical baseline.
 		if MODE == "candidate":
