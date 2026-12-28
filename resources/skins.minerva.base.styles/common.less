@@ -642,12 +642,22 @@ a.removeButton {
 .collapsible-heading.open-block .bouton-modifier a {
 	display: inline-block;
 }
-/* Native editable H2: independent sibling of the toggle label. Legacy
- * cached markup retains the old collapsed-pencil rule above. */
+/* MobileFrontend inserts section-heading and onclick in the server HTML,
+ * then adds collapsible-heading when its JavaScript starts. Match the
+ * initial collapsed mobile state without changing the open or no-JS state. */
+@media all and ( max-width: @max-width-breakpoint-tablet ) {
+	.client-js:not( .mf-expand-sections-clientpref-1 ) h2.section-heading[onclick]:not( .collapsible-heading ) .bouton-modifier a {
+		display: none;
+	}
+}
+/* Native editable H2: keep the title and editor geometry stable before and
+ * after MobileFrontend initializes the toggle. */
+.client-js h2.section-heading[onclick].wk-native-editable-section > .mw-headline,
 .collapsible-heading.wk-native-editable-section > .mw-headline {
 	flex: 1 1 auto;
 	min-width: 0;
 }
+.client-js h2.section-heading[onclick].wk-native-editable-section > .wk-native-section-editor,
 .collapsible-heading.wk-native-editable-section > .wk-native-section-editor {
 	flex: 0 0 auto;
 	margin-inline-start: auto;
@@ -1323,6 +1333,8 @@ td .visualeditor {
 	line-height: 1.42857143em !important;
 	padding: 1em 0;
 }
+/* Reserve the toggle's space from the initial server-rendered heading. */
+.client-js h2.wk-icon-before.section-heading[onclick]::before,
 h2.wk-icon-before.collapsible-heading::before {
 	--wd-icon-left: 24px;
 }
